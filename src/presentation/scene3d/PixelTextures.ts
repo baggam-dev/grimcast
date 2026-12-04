@@ -293,3 +293,107 @@ export function createTelegraphIconTexture(): THREE.CanvasTexture {
   return finalizePixelTexture(canvas);
 }
 
+export function createRangedTelegraphTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(16, 16);
+  ctx.clearRect(0, 0, 16, 16);
+
+  // Outer cyan ring [◎] signaling reflectable ranged attack
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const dist = Math.hypot(x - 7.5, y - 7.5);
+      if (dist >= 5.2 && dist <= 7.2) {
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(x, y, 1, 1);
+      } else if (dist <= 2.6) {
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  return finalizePixelTexture(canvas);
+}
+
+/**
+ * Crisp 32x40 pixel-art Abyssal Mage (inspired by concept-07 right-side lightning caster).
+ */
+export function createMageSpriteTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(32, 40);
+  ctx.clearRect(0, 0, 32, 40);
+  const px = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Dark silhouette outline
+  px(11, 3, 10, 10, '#090b12');
+  px(9, 13, 14, 24, '#090b12');
+
+  // Hood & glowing cyan eyes
+  px(12, 4, 8, 8, '#3b2454');
+  px(13, 5, 6, 6, '#140c24');
+  px(14, 7, 1, 2, '#38bdf8');
+  px(17, 7, 1, 2, '#38bdf8');
+
+  // Arcane purple robe with gold trim
+  px(10, 13, 12, 22, '#4a2159');
+  px(12, 14, 8, 20, '#622b75');
+  px(15, 13, 2, 22, '#d4a24c'); // central gold sash
+  px(11, 21, 10, 2, '#c89b44'); // belt
+  px(10, 35, 12, 2, '#2d153b');
+
+  // Left outstretched hand with arcane spark
+  px(5, 16, 5, 2, '#4a2159');
+  px(3, 15, 3, 3, '#38bdf8');
+  px(4, 16, 1, 1, '#ffffff');
+
+  // Right arcane staff with glowing orb
+  px(23, 8, 2, 28, '#5c3c24');
+  px(22, 6, 4, 4, '#38bdf8');
+  px(23, 7, 2, 2, '#e0f2fe');
+
+  return finalizePixelTexture(canvas);
+}
+
+/**
+ * Crisp 40x48 pixel-art Abyssal Lich Lord boss sprite.
+ */
+export function createBossLichSpriteTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(40, 48);
+  ctx.clearRect(0, 0, 40, 48);
+  const px = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Horned golden crown
+  px(13, 3, 2, 5, '#e6bf6a');
+  px(25, 3, 2, 5, '#e6bf6a');
+  px(15, 5, 10, 3, '#c89b44');
+  px(19, 2, 2, 4, '#fde047');
+
+  // Skull face + violet eyes
+  px(15, 8, 10, 9, '#090b12');
+  px(16, 9, 8, 7, '#e2d7c5');
+  px(17, 11, 2, 2, '#c084fc');
+  px(21, 11, 2, 2, '#c084fc');
+  px(19, 14, 2, 2, '#1f1629');
+
+  // Broad royal dark-crimson & violet mantle
+  px(8, 17, 24, 28, '#170d26');
+  px(10, 18, 20, 25, '#3b1548');
+  px(12, 19, 16, 22, '#581c5c');
+  // Gold shoulder pauldrons & chest rune
+  px(8, 17, 6, 4, '#c89b44');
+  px(26, 17, 6, 4, '#c89b44');
+  px(18, 21, 4, 14, '#e6bf6a');
+  px(15, 25, 10, 2, '#e6bf6a');
+
+  // Arcane scepter on right
+  px(33, 8, 2, 36, '#7c5329');
+  px(31, 5, 6, 6, '#a855f7');
+  px(32, 6, 4, 4, '#f3e8ff');
+
+  return finalizePixelTexture(canvas);
+}
+
+

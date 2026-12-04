@@ -10,6 +10,7 @@ import type {
   CastTarget,
 } from '../cards/types.ts';
 import {
+  CONTROL_RESIST_DURATION_TICKS,
   STAGE_B_WAVES,
   TICK_RATE,
   applyDamageToEnemy,
@@ -20,13 +21,21 @@ import {
   type WaveDefinition,
 } from '../enemies/EnemyStateMachine.ts';
 import {
+  FIRE_BURN_TICK_DAMAGE,
+  FIRE_IGNITION_BURST_DAMAGE,
+  FieldEffectSystem,
+  OIL_SLOW_FACTOR,
+} from '../field/FieldEffectSystem.ts';
+import {
   DEFAULT_BALANCE_CONFIG,
   getInitialShieldForConfig,
   getShieldCapForConfig,
   type BalanceConfig,
 } from '../run/BalanceConfig.ts';
+import type { ComboId } from '../run/RunState.ts';
 import { SeededRng } from '../run/SeededRng.ts';
 import {
+  clampLogicalPos,
   logicalGroundDistance,
   type LogicalPos,
 } from '../spatial/BattleProjectionMath.ts';
@@ -46,11 +55,29 @@ export type BattleCommand =
 
 export interface ScheduledEffect {
   readonly id: number;
-  readonly kind: 'fireball' | 'frost' | 'shield_charge' | 'basic_bolt';
+  readonly kind:
+    | 'fireball'
+    | 'inferno'
+    | 'frost'
+    | 'oil'
+    | 'tornado'
+    | 'shield_charge'
+    | 'reflect_barrier'
+    | 'basic_bolt';
   readonly resolveAtTick: number;
   readonly sourceCardInstanceIds: readonly number[];
   readonly target: CastTarget;
   readonly fallbackPos: LogicalPos | null;
+}
+
+export interface EnemyProjectile {
+  readonly id: number;
+  readonly originEnemyId: number;
+  x: number;
+  d: number;
+  readonly damage: number;
+  readonly speedPerTick: number;
+  reflected: boolean;
 }
 
 export type BattleEvent =
@@ -58,6 +85,7 @@ export type BattleEvent =
       readonly kind: 'cast_succeeded';
       readonly tick: number;
       readonly definition: CardDefinition;
+      readonly isFusion: boolean;
       readonly target: CastTarget;
       readonly resolvedPos: LogicalPos | null;
       readonly travelTicks: number;
@@ -88,6 +116,12 @@ export type BattleEvent =
       readonly shieldRestored: number;
     }
   | {
+      readonly kind: 'combo_triggered';
+      readonly tick: number;
+      readonly comboId: ComboId;
+      readonly pos: LogicalPos | null;
+    }
+  | {
       readonly kind: 'enemy_struck_player';
       readonly tick: number;
       readonly enemyId: number;
@@ -95,6 +129,12 @@ export type BattleEvent =
       readonly incoming: number;
       readonly shieldAbsorbed: number;
       readonly hpLost: number;
+    }
+  | {
+      readonly kind: 'projectile_reflected';
+      readonly tick: number;
+      readonly projectileId: number;
+      readonly originEnemyId: number;
     }
   | {
       readonly kind: 'enemy_died';
@@ -123,6 +163,9 @@ export type BattleEvent =
 export interface BattleSummaryStats {
   readonly elapsedSec: number;
   readonly cardsCast: number;
+  readonly fusionsCast: number;
+  readonly ignitionsTriggered: number;
+  readonly reflectionsTriggered: number;
   readonly discardsUsed: number;
   readonly basicBoltsCast: number;
   readonly totalDamageDealt: number;
@@ -136,6 +179,10 @@ export interface BattleSummaryStats {
 const WAVE_BREATHER_TICKS = 36; // 1.2s between waves
 const BASIC_BOLT_COOLDOWN_TICKS = 27; // 0.9s
 const BASIC_BOLT_DAMAGE = 4;
+const REFLECT_WINDOW_TICKS = 42; // 1.4s
+const REFLECTED_DAMAGE = 22;
+const ENEMY_PROJECTILE_SPEED_PER_TICK = 0.72 / TICK_RATE;
+const TORNADO_PULL_SPEED_PER_TICK = 0.85 / TICK_RATE;
 
 export class BattleState {
   public readonly config: BalanceConfig;
@@ -144,6 +191,7 @@ export class BattleState {
   public readonly deck: DeckState;
   public readonly vitals: PlayerVitals;
   public readonly waves: readonly WaveDefinition[];
+  public readonly field = new FieldEffectSystem();
 
   public mana: number;
   public roomStatus: RoomStatus = 'active';
@@ -152,21 +200,27 @@ export class BattleState {
 
   public discardCooldownTicks = 0;
   public basicBoltCooldownTicks = 0;
+  public reflectWindowTicks = 0;
   public waveBreatherTicks = 0;
 
   public readonly enemies: EnemyEntity[] = [];
   public readonly scheduledEffects: ScheduledEffect[] = [];
+  public readonly enemyProjectiles: EnemyProjectile[] = [];
 
   private readonly pendingCommands: BattleCommand[] = [];
   private readonly tickEvents: BattleEvent[] = [];
 
   private nextEnemyId = 1;
   private nextEffectId = 1;
+  private nextProjectileId = 1;
   private lastGlobalStrikeTick = -999;
   private terminalEventEmitted = false;
 
   // Telemetry stats
   private cardsCast = 0;
+  private fusionsCast = 0;
+  private ignitionsTriggered = 0;
+  private reflectionsTriggered = 0;
   private discardsUsed = 0;
   private basicBoltsCast = 0;
   private totalDamageDealt = 0;
@@ -179,17 +233,21 @@ export class BattleState {
     seed?: number;
     waves?: readonly WaveDefinition[];
     catalog?: Readonly<Record<string, CardDefinition>>;
+    deckDefinitionIds?: readonly string[];
+    initialHp?: number;
   }) {
     this.config = options?.config ?? DEFAULT_BALANCE_CONFIG;
     this.catalog = options?.catalog ?? STAGE_B_CARD_CATALOG;
     this.waves = options?.waves ?? STAGE_B_WAVES;
     this.rng = new SeededRng(options?.seed ?? 1337);
 
-    const starterIds = getStarterDeckDefinitionIds(this.config.starterDeckPreset);
-    this.deck = new DeckState(starterIds, this.rng);
+    const deckIds =
+      options?.deckDefinitionIds ??
+      getStarterDeckDefinitionIds(this.config.starterDeckPreset);
+    this.deck = new DeckState(deckIds, this.rng);
 
     this.vitals = {
-      hp: this.config.maxHp,
+      hp: Math.max(1, Math.min(this.config.maxHp, options?.initialHp ?? this.config.maxHp)),
       maxHp: this.config.maxHp,
       shield: getInitialShieldForConfig(this.config),
       maxShield: this.config.maxShield,
@@ -204,11 +262,11 @@ export class BattleState {
   }
 
   /**
-   * Executes one deterministic 30Hz tick in the exact 6-step order:
-   * 1. Command queue consumption
-   * 2. Resource & timer progression
-   * 3. Scheduled player effects resolve (BEFORE enemy strikes)
-   * 4. Enemy AI state machine & staggered melee strikes
+   * Executes one deterministic 30Hz tick in strict 6-step order:
+   * 1. Input command queue consumption
+   * 2. Resource, field & status timer progression
+   * 3. Scheduled player effects & field burns/tornado pull resolve (BEFORE enemy strikes)
+   * 4. Enemy AI state machine & enemy projectiles (with reflect barrier check)
    * 5. Hand refill from draw/discard
    * 6. Wave progression & idempotent RoomCleared / Defeated check
    */
@@ -216,7 +274,6 @@ export class BattleState {
     this.tickEvents.length = 0;
 
     if (this.roomStatus !== 'active') {
-      // Drain any late commands safely without side effects
       while (this.pendingCommands.length > 0) {
         const cmd = this.pendingCommands.shift()!;
         if (cmd.kind === 'cast') {
@@ -244,15 +301,19 @@ export class BattleState {
     // 2. Advance resources & timers
     this.advanceResourcesAndTimers();
 
-    // 3. Resolve scheduled player effects (BEFORE enemy strikes!)
+    // 3. Resolve scheduled player effects + field zones (BEFORE enemy strikes!)
     this.resolveScheduledEffects();
+    this.advanceFieldZones();
 
-    // 4. Advance enemy AI & resolve enemy strikes
+    // 4. Advance enemy AI & projectiles
     if (this.roomStatus === 'active') {
       this.advanceEnemies();
     }
+    if (this.roomStatus === 'active') {
+      this.advanceEnemyProjectiles();
+    }
 
-    // 5. Refill empty hand slots (draw pile / seeded reshuffle)
+    // 5. Refill empty hand slots
     if (this.roomStatus === 'active') {
       this.deck.refillEmptyHandSlots(this.rng);
     }
@@ -269,6 +330,9 @@ export class BattleState {
     return {
       elapsedSec: Number((this.currentTick / TICK_RATE).toFixed(2)),
       cardsCast: this.cardsCast,
+      fusionsCast: this.fusionsCast,
+      ignitionsTriggered: this.ignitionsTriggered,
+      reflectionsTriggered: this.reflectionsTriggered,
       discardsUsed: this.discardsUsed,
       basicBoltsCast: this.basicBoltsCast,
       totalDamageDealt: this.totalDamageDealt,
@@ -311,12 +375,15 @@ export class BattleState {
       return;
     }
 
-    // Atomic commit: deduct mana and move card(s) to limbo until resolved
+    // Atomic commit: deduct mana and move 1 or 2 card instances to limbo
     this.mana = Math.max(0, this.mana - validation.manaCost);
     for (const id of command.selectedInstanceIds) {
       this.deck.moveHandToLimbo(id);
     }
     this.cardsCast += 1;
+    if (validation.isFusion) {
+      this.fusionsCast += 1;
+    }
 
     const def = validation.definition;
     let resolvedPos: LogicalPos | null = null;
@@ -327,20 +394,20 @@ export class BattleState {
         resolvedPos = { x: targetEnemy.x, d: targetEnemy.d };
       }
     } else if (command.target.kind === 'ground') {
-      resolvedPos = { x: command.target.x, d: command.target.d };
+      resolvedPos = clampLogicalPos({ x: command.target.x, d: command.target.d });
     }
 
-    const effectKind: ScheduledEffect['kind'] =
-      def.id === 'frost'
-        ? 'frost'
-        : def.id === 'shield_charge'
-          ? 'shield_charge'
-          : 'fireball';
-
-    // Travel ticks: fireball has a short visible projectile flight (6 ticks = 0.2s),
-    // frost is crisp (3 ticks = 0.1s), shield is immediate (0 ticks = same tick).
+    const effectKind = this.mapDefinitionToEffectKind(def.id);
     const travelTicks =
-      effectKind === 'fireball' ? 6 : effectKind === 'frost' ? 3 : 0;
+      effectKind === 'fireball'
+        ? 6
+        : effectKind === 'inferno'
+          ? 8
+          : effectKind === 'frost'
+            ? 3
+            : effectKind === 'oil' || effectKind === 'tornado'
+              ? 3
+              : 0;
 
     this.scheduledEffects.push({
       id: this.nextEffectId++,
@@ -355,10 +422,39 @@ export class BattleState {
       kind: 'cast_succeeded',
       tick: this.currentTick,
       definition: def,
+      isFusion: validation.isFusion,
       target: command.target,
       resolvedPos,
       travelTicks,
     });
+
+    if (validation.isFusion) {
+      this.tickEvents.push({
+        kind: 'combo_triggered',
+        tick: this.currentTick,
+        comboId: 'fireball_fusion',
+        pos: resolvedPos,
+      });
+    }
+  }
+
+  private mapDefinitionToEffectKind(defId: string): ScheduledEffect['kind'] {
+    switch (defId) {
+      case 'inferno':
+        return 'inferno';
+      case 'frost':
+        return 'frost';
+      case 'oil':
+        return 'oil';
+      case 'tornado':
+        return 'tornado';
+      case 'shield_charge':
+        return 'shield_charge';
+      case 'reflect_barrier':
+        return 'reflect_barrier';
+      default:
+        return 'fireball';
+    }
   }
 
   private handleDiscardCommand(instanceId: number): void {
@@ -388,7 +484,6 @@ export class BattleState {
       return;
     }
 
-    // Discard grants 0 mana and starts cooldown (default 3s = 90 ticks)
     this.discardCooldownTicks = Math.round(this.config.discardCooldownSec * TICK_RATE);
     this.discardsUsed += 1;
     this.tickEvents.push({
@@ -408,8 +503,9 @@ export class BattleState {
       target = this.enemies.find((e) => e.id === requestedEnemyId && e.alive);
     }
     if (!target) {
-      // Pick nearest alive enemy deterministically
-      const alive = this.enemies.filter((e) => e.alive).sort((a, b) => a.d - b.d || a.id - b.id);
+      const alive = this.enemies
+        .filter((e) => e.alive)
+        .sort((a, b) => a.d - b.d || a.id - b.id);
       target = alive[0];
     }
     if (!target) return;
@@ -432,23 +528,17 @@ export class BattleState {
       this.mana + this.config.manaRegenPerSec / TICK_RATE,
     );
 
-    if (this.discardCooldownTicks > 0) {
-      this.discardCooldownTicks -= 1;
-    }
-    if (this.basicBoltCooldownTicks > 0) {
-      this.basicBoltCooldownTicks -= 1;
-    }
+    if (this.discardCooldownTicks > 0) this.discardCooldownTicks -= 1;
+    if (this.basicBoltCooldownTicks > 0) this.basicBoltCooldownTicks -= 1;
+    if (this.reflectWindowTicks > 0) this.reflectWindowTicks -= 1;
 
     for (const enemy of this.enemies) {
       if (enemy.slowRemainingTicks > 0) {
         enemy.slowRemainingTicks -= 1;
-        if (enemy.slowRemainingTicks === 0) {
-          enemy.slowFactor = 0;
-        }
+        if (enemy.slowRemainingTicks === 0) enemy.slowFactor = 0;
       }
-      if (enemy.hitFlashTicks > 0) {
-        enemy.hitFlashTicks -= 1;
-      }
+      if (enemy.hitFlashTicks > 0) enemy.hitFlashTicks -= 1;
+      if (enemy.controlResistTicks > 0) enemy.controlResistTicks -= 1;
     }
   }
 
@@ -458,7 +548,6 @@ export class BattleState {
       if (effect.resolveAtTick > this.currentTick) continue;
       this.scheduledEffects.splice(i, 1);
 
-      // Release source card(s) from limbo into discardPile
       for (const id of effect.sourceCardInstanceIds) {
         this.deck.moveLimboToDiscard(id);
       }
@@ -475,6 +564,81 @@ export class BattleState {
           damage: 0,
           splashHits: 0,
           shieldRestored: restored,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'reflect_barrier') {
+        this.reflectWindowTicks = REFLECT_WINDOW_TICKS;
+        const cap = getShieldCapForConfig(this.config);
+        const restored = restorePlayerShield(this.vitals, 6, cap);
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'reflect_barrier',
+          enemyId: null,
+          pos: null,
+          damage: 0,
+          splashHits: 0,
+          shieldRestored: restored,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'oil' && effect.fallbackPos) {
+        this.field.spawnZone('oil', effect.fallbackPos, 0.32);
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'oil',
+          enemyId: null,
+          pos: effect.fallbackPos,
+          damage: 0,
+          splashHits: 0,
+          shieldRestored: 0,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'tornado' && effect.fallbackPos) {
+        this.field.spawnZone('tornado', effect.fallbackPos, 0.42);
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'tornado',
+          enemyId: null,
+          pos: effect.fallbackPos,
+          damage: 0,
+          splashHits: 0,
+          shieldRestored: 0,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'inferno' && effect.fallbackPos) {
+        let totalDamage = 0;
+        let hitCount = 0;
+        for (const enemy of this.enemies) {
+          if (!enemy.alive) continue;
+          if (logicalGroundDistance(effect.fallbackPos, { x: enemy.x, d: enemy.d }) <= 0.44) {
+            const res = applyDamageToEnemy(enemy, 34);
+            totalDamage += res.dealt;
+            this.totalDamageDealt += res.dealt;
+            hitCount += 1;
+            if (res.killed) this.onEnemyKilled(enemy);
+          }
+        }
+        this.triggerOilIgnitionAt(effect.fallbackPos, 0.44);
+
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'inferno',
+          enemyId: null,
+          pos: effect.fallbackPos,
+          damage: totalDamage,
+          splashHits: hitCount,
+          shieldRestored: 0,
         });
         continue;
       }
@@ -496,7 +660,6 @@ export class BattleState {
             this.totalDamageDealt += res.dealt;
             if (res.killed) this.onEnemyKilled(primary);
           }
-          // Small splash around impact point (R = 0.24)
           if (impactPos) {
             for (const other of this.enemies) {
               if (!other.alive || other.id === targetId) continue;
@@ -508,6 +671,7 @@ export class BattleState {
                 if (res.killed) this.onEnemyKilled(other);
               }
             }
+            this.triggerOilIgnitionAt(impactPos, 0.24);
           }
         } else if (effect.kind === 'frost') {
           if (primary && primary.alive) {
@@ -543,6 +707,80 @@ export class BattleState {
     }
   }
 
+  private triggerOilIgnitionAt(impactPos: LogicalPos, impactRadius: number): void {
+    const { ignitedZones } = this.field.tryIgniteAt(impactPos, impactRadius);
+    if (ignitedZones.length === 0) return;
+
+    this.ignitionsTriggered += ignitedZones.length;
+    for (const z of ignitedZones) {
+      for (const enemy of this.enemies) {
+        if (!enemy.alive) continue;
+        if (this.field.isInsideZone({ x: enemy.x, d: enemy.d }, z)) {
+          const res = applyDamageToEnemy(enemy, FIRE_IGNITION_BURST_DAMAGE);
+          this.totalDamageDealt += res.dealt;
+          if (res.killed) this.onEnemyKilled(enemy);
+        }
+      }
+      this.tickEvents.push({
+        kind: 'combo_triggered',
+        tick: this.currentTick,
+        comboId: 'oil_ignition',
+        pos: { x: z.x, d: z.d },
+      });
+    }
+  }
+
+  private advanceFieldZones(): void {
+    const { burnPulses } = this.field.stepTick();
+
+    // Apply burn ticks from ignited fire zones
+    for (const z of burnPulses) {
+      for (const enemy of this.enemies) {
+        if (!enemy.alive) continue;
+        if (this.field.isInsideZone({ x: enemy.x, d: enemy.d }, z)) {
+          const res = applyDamageToEnemy(enemy, FIRE_BURN_TICK_DAMAGE);
+          this.totalDamageDealt += res.dealt;
+          if (res.killed) this.onEnemyKilled(enemy);
+        }
+      }
+    }
+
+    // Apply tornado pull with boss immunity & control resistance (prevents perma-stunlock)
+    const activeTornadoes = this.field.zones.filter((z) => z.kind === 'tornado');
+    for (const enemy of this.enemies) {
+      const wasPulled = enemy.beingPulled;
+      enemy.beingPulled = false;
+
+      if (!enemy.alive || enemy.moveImmune || enemy.controlResistTicks > 0) {
+        continue;
+      }
+
+      for (const t of activeTornadoes) {
+        if (this.field.isInsideZone({ x: enemy.x, d: enemy.d }, t)) {
+          enemy.beingPulled = true;
+          const dx = t.x - enemy.x;
+          const dd = t.d - enemy.d;
+          const dist = Math.hypot(dx, dd);
+          if (dist > 0.02) {
+            const step = Math.min(dist, TORNADO_PULL_SPEED_PER_TICK);
+            const nextPos = clampLogicalPos({
+              x: enemy.x + (dx / dist) * step,
+              d: enemy.d + (dd / dist) * step,
+            });
+            enemy.x = nextPos.x;
+            enemy.d = nextPos.d;
+          }
+          break;
+        }
+      }
+
+      // Grant control immunity once a pull ends so enemies cannot be chained forever
+      if (wasPulled && !enemy.beingPulled) {
+        enemy.controlResistTicks = CONTROL_RESIST_DURATION_TICKS;
+      }
+    }
+  }
+
   private onEnemyKilled(enemy: EnemyEntity): void {
     this.enemiesSlain += 1;
     this.tickEvents.push({
@@ -555,37 +793,149 @@ export class BattleState {
   }
 
   private advanceEnemies(): void {
+    const newSummons: EnemyEntity[] = [];
+
     for (const enemy of this.enemies) {
       if (!enemy.alive) continue;
-      const res = stepEnemyStateMachine(enemy, this.currentTick, this.lastGlobalStrikeTick);
-      if (res.struckPlayer) {
-        this.lastGlobalStrikeTick = this.currentTick;
-        const dmg = resolvePlayerDamage(this.vitals, res.damage);
-        this.totalShieldAbsorbed += dmg.shieldAbsorbed;
-        this.totalHpLost += dmg.hpLost;
 
-        this.tickEvents.push({
-          kind: 'enemy_struck_player',
-          tick: this.currentTick,
-          enemyId: enemy.id,
-          enemyNameKo: enemy.nameKo,
-          incoming: dmg.incoming,
-          shieldAbsorbed: dmg.shieldAbsorbed,
-          hpLost: dmg.hpLost,
-        });
+      // Oil zone provides standalone slow utility even without ignition
+      const inOil = this.field.zones.some(
+        (z) => z.kind === 'oil' && this.field.isInsideZone({ x: enemy.x, d: enemy.d }, z),
+      );
+      const res = stepEnemyStateMachine(
+        enemy,
+        this.currentTick,
+        this.lastGlobalStrikeTick,
+        inOil ? OIL_SLOW_FACTOR : 0,
+      );
 
-        if (dmg.defeated && !this.terminalEventEmitted) {
-          this.roomStatus = 'defeated';
-          this.terminalEventEmitted = true;
-          this.clearResidualCombatState();
-          this.tickEvents.push({
-            kind: 'player_defeated',
-            tick: this.currentTick,
-            stats: this.getSummaryStats(),
-          });
-          return;
+      if (res.shouldSummonMinion) {
+        const aliveCount = this.enemies.filter((e) => e.alive).length + newSummons.length;
+        if (aliveCount < 4) {
+          const laneX = this.rng.next() < 0.5 ? -0.46 : 0.46;
+          newSummons.push(
+            createEnemyFromSpec(this.nextEnemyId++, {
+              nameKo: '소환된 해골',
+              archetype: 'skeleton',
+              x: laneX,
+              d: 0.88,
+              maxHp: 30,
+              attackDamage: 10,
+              moveSpeedPerSec: 0.13,
+              windupSec: 2.5,
+            }),
+          );
         }
       }
+
+      if (res.firedReflectableProjectile) {
+        this.enemyProjectiles.push({
+          id: this.nextProjectileId++,
+          originEnemyId: enemy.id,
+          x: enemy.x,
+          d: enemy.d,
+          damage: res.damage,
+          speedPerTick: ENEMY_PROJECTILE_SPEED_PER_TICK,
+          reflected: false,
+        });
+      }
+
+      if (res.struckPlayer) {
+        this.lastGlobalStrikeTick = this.currentTick;
+        this.applyStrikeToPlayer(enemy.id, enemy.nameKo, res.damage);
+        if (this.roomStatus !== 'active') return;
+      }
+    }
+
+    for (const s of newSummons) {
+      this.enemies.push(s);
+    }
+  }
+
+  private advanceEnemyProjectiles(): void {
+    for (let i = this.enemyProjectiles.length - 1; i >= 0; i--) {
+      const p = this.enemyProjectiles[i];
+
+      if (!p.reflected) {
+        // Flying toward player (d -> 0)
+        p.d -= p.speedPerTick;
+        if (p.d <= 0.04) {
+          if (this.reflectWindowTicks > 0) {
+            // Reflect back to origin caster (never reflects a second time!)
+            p.reflected = true;
+            p.d = 0.08;
+            this.reflectionsTriggered += 1;
+            this.tickEvents.push({
+              kind: 'projectile_reflected',
+              tick: this.currentTick,
+              projectileId: p.id,
+              originEnemyId: p.originEnemyId,
+            });
+            this.tickEvents.push({
+              kind: 'combo_triggered',
+              tick: this.currentTick,
+              comboId: 'projectile_reflect',
+              pos: { x: p.x, d: p.d },
+            });
+            continue;
+          }
+
+          // Hit player
+          this.enemyProjectiles.splice(i, 1);
+          const caster = this.enemies.find((e) => e.id === p.originEnemyId);
+          this.applyStrikeToPlayer(p.originEnemyId, caster?.nameKo ?? '원거리 마법사', p.damage);
+          if (this.roomStatus !== 'active') return;
+        }
+      } else {
+        // Reflected projectile flying back toward original caster
+        const origin = this.enemies.find((e) => e.id === p.originEnemyId);
+        if (!origin || !origin.alive) {
+          // Original caster died -> dissipate safely
+          this.enemyProjectiles.splice(i, 1);
+          continue;
+        }
+
+        const dx = origin.x - p.x;
+        const dd = origin.d - p.d;
+        const dist = Math.hypot(dx, dd);
+        const step = p.speedPerTick * 1.45;
+        if (dist <= step + 0.04) {
+          this.enemyProjectiles.splice(i, 1);
+          const res = applyDamageToEnemy(origin, REFLECTED_DAMAGE);
+          this.totalDamageDealt += res.dealt;
+          if (res.killed) this.onEnemyKilled(origin);
+        } else {
+          p.x += (dx / dist) * step;
+          p.d += (dd / dist) * step;
+        }
+      }
+    }
+  }
+
+  private applyStrikeToPlayer(enemyId: number, enemyNameKo: string, damage: number): void {
+    const dmg = resolvePlayerDamage(this.vitals, damage);
+    this.totalShieldAbsorbed += dmg.shieldAbsorbed;
+    this.totalHpLost += dmg.hpLost;
+
+    this.tickEvents.push({
+      kind: 'enemy_struck_player',
+      tick: this.currentTick,
+      enemyId,
+      enemyNameKo,
+      incoming: dmg.incoming,
+      shieldAbsorbed: dmg.shieldAbsorbed,
+      hpLost: dmg.hpLost,
+    });
+
+    if (dmg.defeated && !this.terminalEventEmitted) {
+      this.roomStatus = 'defeated';
+      this.terminalEventEmitted = true;
+      this.clearResidualCombatState();
+      this.tickEvents.push({
+        kind: 'player_defeated',
+        tick: this.currentTick,
+        stats: this.getSummaryStats(),
+      });
     }
   }
 
@@ -607,7 +957,6 @@ export class BattleState {
       return;
     }
 
-    // All waves defeated -> emit RoomCleared exactly once and clear residual attacks
     if (!this.terminalEventEmitted) {
       this.roomStatus = 'cleared';
       this.terminalEventEmitted = true;
@@ -636,11 +985,12 @@ export class BattleState {
   }
 
   private clearResidualCombatState(): void {
-    // Move any limbo cards back to discard to keep deck conservation invariant intact
     while (this.deck.limbo.length > 0) {
       this.deck.discardPile.push(this.deck.limbo.pop()!);
     }
     this.scheduledEffects.length = 0;
+    this.enemyProjectiles.length = 0;
+    this.field.clear();
     for (const enemy of this.enemies) {
       enemy.windupProgressTicks = 0;
     }

@@ -9,6 +9,12 @@ import type {
   StartShieldMode,
   StarterDeckPreset,
 } from '../../domain/run/BalanceConfig.ts';
+import {
+  COMBO_CODEX_CATALOG,
+  SHOP_HEAL_PRICE,
+  SHOP_REMOVE_PRICE,
+  type ComboId,
+} from '../../domain/run/RunState.ts';
 
 function getCardSvg(theme: CardDefinition['theme']): string {
   switch (theme) {
@@ -34,9 +40,13 @@ export class BattleHud {
   private hpNumEl!: HTMLElement;
   private shieldFillEl!: HTMLElement;
   private shieldNumEl!: HTMLElement;
+  private goldNumEl!: HTMLElement;
   private roomBannerEl!: HTMLElement;
   private promptEl!: HTMLElement;
+  private reflectBannerEl!: HTMLElement;
   private selfCastZoneEl!: HTMLButtonElement;
+  private selfCastSubEl!: HTMLElement;
+  private fusionBannerEl!: HTMLElement;
   private manaLabelEl!: HTMLElement;
   private manaPipsEl!: HTMLElement;
   private manaRegenEl!: HTMLElement;
@@ -50,12 +60,21 @@ export class BattleHud {
 
   private pauseOverlayEl!: HTMLElement;
   private settingsOverlayEl!: HTMLElement;
+  private rewardOverlayEl!: HTMLElement;
+  private rewardGridEl!: HTMLElement;
+  private routeOverlayEl!: HTMLElement;
+  private routeMapEl!: HTMLElement;
+  private shopOverlayEl!: HTMLElement;
+  private shopBodyEl!: HTMLElement;
+  private codexOverlayEl!: HTMLElement;
+  private codexListEl!: HTMLElement;
   private resultOverlayEl!: HTMLElement;
   private resultTitleEl!: HTMLElement;
   private resultStatsEl!: HTMLElement;
 
   private draftConfig: BalanceConfig;
   private lastHandSignature = '';
+  private lastModalSignature = '';
   private unsubSnap: (() => void) | null = null;
   private unsubEvents: (() => void) | null = null;
   private vignetteTimeout: number | null = null;
@@ -89,14 +108,20 @@ export class BattleHud {
               <span class="vital-num" data-el="shield-num"></span>
             </div>
           </div>
+          <div class="gold-row">
+            <span>🪙 골드</span>
+            <strong data-el="gold-num">50G</strong>
+          </div>
         </div>
 
         <div class="top-center-stack">
-          <div class="room-banner" data-el="room-banner" data-hud-interactive="true">ROOM 01 · WAVE 1 / 3</div>
+          <div class="room-banner" data-el="room-banner" data-hud-interactive="true"></div>
           <div class="prompt-strip" data-el="prompt" data-testid="prompt-strip"></div>
+          <div class="reflect-banner" data-el="reflect-banner">🛡 반사 장막 활성</div>
         </div>
 
         <div class="top-actions" data-hud-interactive="true">
+          <button type="button" class="icon-btn" data-hud-interactive="true" data-testid="codex-btn" data-el="codex-btn" title="조합 사전">📖</button>
           <button type="button" class="icon-btn" data-hud-interactive="true" data-testid="pause-btn" data-el="pause-btn" title="일시정지">⏸</button>
           <button type="button" class="icon-btn" data-hud-interactive="true" data-testid="settings-btn" data-el="settings-btn" title="밸런스 토글">⚙️</button>
         </div>
@@ -111,11 +136,15 @@ export class BattleHud {
           data-el="self-cast-zone"
         >
           <span class="self-cast-title">✦ 자기 시전 확인 존 ✦</span>
-          <span class="self-cast-sub">여기를 탭하여 실드 +15 회복</span>
+          <span class="self-cast-sub" data-el="self-cast-sub">여기를 탭하여 시전</span>
         </button>
       </div>
 
       <footer class="hud-bottom" data-hud-interactive="true" data-testid="hud-bottom">
+        <div class="fusion-banner" data-el="fusion-banner" data-testid="fusion-banner">
+          ★ 합성 준비: 인페르노 (비용 4) ★
+        </div>
+
         <div class="mana-row" data-hud-interactive="true">
           <div class="mana-strip" data-hud-interactive="true">
             <span class="mana-label" data-el="mana-label"></span>
@@ -179,13 +208,13 @@ export class BattleHud {
           <p class="modal-sub">전투 시계(30Hz)가 정지되었습니다.</p>
           <div class="modal-actions">
             <button type="button" class="primary-btn" data-el="resume-btn" data-testid="resume-btn" data-hud-interactive="true">계속하기</button>
-            <button type="button" class="secondary-btn" data-el="pause-restart-btn" data-hud-interactive="true">방 재시작</button>
+            <button type="button" class="secondary-btn" data-el="pause-restart-btn" data-hud-interactive="true">새 런 시작</button>
             <button type="button" class="secondary-btn" data-el="pause-settings-btn" data-hud-interactive="true">⚙️ 밸런스 설정</button>
           </div>
         </div>
       </div>
 
-      <!-- BalanceConfig Debug Toggle Modal (DEC-004) -->
+      <!-- BalanceConfig Modal -->
       <div class="modal-backdrop" data-el="settings-overlay" data-testid="settings-overlay" data-hud-interactive="true">
         <div class="modal-card wide" data-hud-interactive="true">
           <h3>⚙️ BalanceConfig 실험 토글</h3>
@@ -200,8 +229,8 @@ export class BattleHud {
           <div class="setting-row">
             <span>시작 덱 비율</span>
             <div class="seg-group" data-group="starterDeckPreset">
-              <button type="button" data-val="balanced_4_3">화염구4·실드3</button>
-              <button type="button" data-val="aggressive_5_2">화염구5·실드2</button>
+              <button type="button" data-val="balanced_4_3">균형 덱</button>
+              <button type="button" data-val="aggressive_5_2">화염 집중 덱</button>
             </div>
           </div>
           <div class="setting-row">
@@ -220,19 +249,60 @@ export class BattleHud {
             </div>
           </div>
           <div class="modal-actions horizontal">
-            <button type="button" class="primary-btn" data-el="apply-settings-btn" data-testid="apply-settings-btn" data-hud-interactive="true">적용 & 방 재시작</button>
+            <button type="button" class="primary-btn" data-el="apply-settings-btn" data-testid="apply-settings-btn" data-hud-interactive="true">적용 & 새 런</button>
             <button type="button" class="secondary-btn" data-el="close-settings-btn" data-testid="close-settings-btn" data-hud-interactive="true">닫기</button>
           </div>
         </div>
       </div>
 
-      <!-- Result Modal -->
+      <!-- Card Reward Modal (C-07) -->
+      <div class="modal-backdrop" data-el="reward-overlay" data-testid="reward-overlay" data-hud-interactive="true">
+        <div class="modal-card wide" data-hud-interactive="true">
+          <h3>✦ 전투 승리 — 카드 보상 (3택 1) ✦</h3>
+          <div class="reward-grid" data-el="reward-grid"></div>
+          <div class="modal-actions horizontal">
+            <button type="button" class="secondary-btn" data-el="skip-reward-btn" data-testid="skip-reward-btn" data-hud-interactive="true">건너뛰기 (덱 압축 유지)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Branching Route Select Modal (C-06) -->
+      <div class="modal-backdrop" data-el="route-overlay" data-testid="route-overlay" data-hud-interactive="true">
+        <div class="modal-card xwide" data-hud-interactive="true">
+          <h3>🗺 던전 분기 경로 선택</h3>
+          <div class="route-map" data-el="route-map"></div>
+        </div>
+      </div>
+
+      <!-- Fixed-Price Shop Modal (C-08) -->
+      <div class="modal-backdrop" data-el="shop-overlay" data-testid="shop-overlay" data-hud-interactive="true">
+        <div class="modal-card xwide" data-hud-interactive="true">
+          <h3>🪙 던전 상점</h3>
+          <div class="shop-body" data-el="shop-body"></div>
+          <div class="modal-actions horizontal">
+            <button type="button" class="primary-btn" data-el="leave-shop-btn" data-testid="leave-shop-btn" data-hud-interactive="true">상점 나가기 → 경로 선택</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Discovery Combo Codex Modal (C-10) -->
+      <div class="modal-backdrop" data-el="codex-overlay" data-testid="codex-overlay" data-hud-interactive="true">
+        <div class="modal-card wide" data-hud-interactive="true">
+          <h3>📖 발견형 조합 사전</h3>
+          <div class="codex-list" data-el="codex-list"></div>
+          <div class="modal-actions horizontal">
+            <button type="button" class="secondary-btn" data-el="close-codex-btn" data-hud-interactive="true">닫기</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Run Result Modal (C-10) -->
       <div class="modal-backdrop" data-el="result-overlay" data-testid="result-overlay" data-hud-interactive="true">
         <div class="modal-card" data-hud-interactive="true">
-          <h3 data-el="result-title">ROOM 01 클리어!</h3>
+          <h3 data-el="result-title">✦ 런 클리어! ✦</h3>
           <div class="result-stats" data-el="result-stats"></div>
           <div class="modal-actions">
-            <button type="button" class="primary-btn" data-el="result-restart-btn" data-testid="result-restart-btn" data-hud-interactive="true">다시 도전</button>
+            <button type="button" class="primary-btn" data-el="result-restart-btn" data-testid="result-restart-btn" data-hud-interactive="true">새 런 시작</button>
           </div>
         </div>
       </div>
@@ -243,9 +313,13 @@ export class BattleHud {
     this.hpNumEl = this.query('[data-el="hp-num"]');
     this.shieldFillEl = this.query('[data-el="shield-fill"]');
     this.shieldNumEl = this.query('[data-el="shield-num"]');
+    this.goldNumEl = this.query('[data-el="gold-num"]');
     this.roomBannerEl = this.query('[data-el="room-banner"]');
     this.promptEl = this.query('[data-el="prompt"]');
+    this.reflectBannerEl = this.query('[data-el="reflect-banner"]');
     this.selfCastZoneEl = this.query('[data-el="self-cast-zone"]') as HTMLButtonElement;
+    this.selfCastSubEl = this.query('[data-el="self-cast-sub"]');
+    this.fusionBannerEl = this.query('[data-el="fusion-banner"]');
     this.manaLabelEl = this.query('[data-el="mana-label"]');
     this.manaPipsEl = this.query('[data-el="mana-pips"]');
     this.manaRegenEl = this.query('[data-el="mana-regen"]');
@@ -259,11 +333,18 @@ export class BattleHud {
 
     this.pauseOverlayEl = this.query('[data-el="pause-overlay"]');
     this.settingsOverlayEl = this.query('[data-el="settings-overlay"]');
+    this.rewardOverlayEl = this.query('[data-el="reward-overlay"]');
+    this.rewardGridEl = this.query('[data-el="reward-grid"]');
+    this.routeOverlayEl = this.query('[data-el="route-overlay"]');
+    this.routeMapEl = this.query('[data-el="route-map"]');
+    this.shopOverlayEl = this.query('[data-el="shop-overlay"]');
+    this.shopBodyEl = this.query('[data-el="shop-body"]');
+    this.codexOverlayEl = this.query('[data-el="codex-overlay"]');
+    this.codexListEl = this.query('[data-el="codex-list"]');
     this.resultOverlayEl = this.query('[data-el="result-overlay"]');
     this.resultTitleEl = this.query('[data-el="result-title"]');
     this.resultStatsEl = this.query('[data-el="result-stats"]');
 
-    // Block all HUD pointerdowns from bleeding into the 3D battlefield canvas
     this.root.querySelectorAll<HTMLElement>('[data-hud-interactive="true"]').forEach((el) => {
       el.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
@@ -273,7 +354,10 @@ export class BattleHud {
       });
     });
 
-    // Top controls
+    this.query('[data-el="codex-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openCodexModal();
+    });
     this.query('[data-el="pause-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       this.controller.openPauseMenu();
@@ -285,7 +369,6 @@ export class BattleHud {
       this.controller.openSettingsModal();
     });
 
-    // Combat actions
     this.selfCastZoneEl.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       this.controller.handleSelfCastZoneTap();
@@ -303,14 +386,13 @@ export class BattleHud {
       this.controller.handleBasicBoltTap();
     });
 
-    // Pause overlay actions
     this.query('[data-el="resume-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       this.controller.resumeBattle();
     });
     this.query('[data-el="pause-restart-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
-      this.controller.restartRoom();
+      this.controller.startNewRun();
     });
     this.query('[data-el="pause-settings-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -319,7 +401,6 @@ export class BattleHud {
       this.controller.openSettingsModal();
     });
 
-    // Settings overlay segmented buttons
     this.settingsOverlayEl.querySelectorAll<HTMLButtonElement>('.seg-group button').forEach((btn) => {
       btn.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
@@ -348,13 +429,23 @@ export class BattleHud {
       this.controller.resumeBattle();
     });
 
-    // Result overlay
+    this.query('[data-el="skip-reward-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.skipReward();
+    });
+    this.query('[data-el="leave-shop-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.leaveShop();
+    });
+    this.query('[data-el="close-codex-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.resumeBattle();
+    });
     this.query('[data-el="result-restart-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
-      this.controller.restartRoom();
+      this.controller.startNewRun();
     });
 
-    // Build 10 mana pips
     for (let i = 0; i < 10; i++) {
       const pip = document.createElement('div');
       pip.className = 'mana-pip';
@@ -388,9 +479,7 @@ export class BattleHud {
     this.vignetteEl.classList.remove('flash-hp', 'flash-shield');
     void this.vignetteEl.offsetWidth;
     this.vignetteEl.classList.add(kind === 'hp' ? 'flash-hp' : 'flash-shield');
-    if (this.vignetteTimeout !== null) {
-      window.clearTimeout(this.vignetteTimeout);
-    }
+    if (this.vignetteTimeout !== null) window.clearTimeout(this.vignetteTimeout);
     this.vignetteTimeout = window.setTimeout(() => {
       this.vignetteEl.classList.remove('flash-hp', 'flash-shield');
     }, 260);
@@ -403,18 +492,23 @@ export class BattleHud {
   }
 
   private render(snap: BattleHudSnapshot): void {
-    // Vitals
     this.hpFillEl.style.width = `${(snap.hp / snap.maxHp) * 100}%`;
     this.hpNumEl.textContent = `${snap.hp} / ${snap.maxHp}`;
     this.shieldFillEl.style.width = `${Math.min(100, (snap.shield / snap.maxShield) * 100)}%`;
     this.shieldFillEl.classList.toggle('overshield', snap.shield > snap.maxShield);
     this.shieldNumEl.textContent = `${snap.shield} / ${snap.maxShield}`;
+    this.goldNumEl.textContent = `${snap.gold}G`;
 
-    // Wave & Prompt
-    this.roomBannerEl.textContent = `ROOM 01 · WAVE ${snap.waveNumber} / ${snap.totalWaves}`;
+    this.roomBannerEl.textContent = snap.isBossRoom
+      ? `👑 보스전 · ${snap.roomNameKo}`
+      : `${snap.roomNameKo} · WAVE ${snap.waveNumber} / ${snap.totalWaves}`;
     this.promptEl.textContent = snap.statusMessage;
 
-    // Mana bar
+    this.reflectBannerEl.classList.toggle('visible', snap.reflectWindowSec > 0);
+    if (snap.reflectWindowSec > 0) {
+      this.reflectBannerEl.textContent = `🛡 반사 장막 활성 (${snap.reflectWindowSec.toFixed(1)}s)`;
+    }
+
     const wholeMana = Math.floor(snap.mana);
     this.manaLabelEl.textContent = `마나 ${wholeMana}/${snap.maxMana}`;
     this.manaRegenEl.textContent = `+${snap.manaRegenPerSec.toFixed(1)}/s`;
@@ -428,11 +522,9 @@ export class BattleHud {
       fill.style.width = `${pct}%`;
     }
 
-    // Pile counts
     this.drawCountEl.textContent = String(snap.drawCount);
     this.discardCountEl.textContent = String(snap.discardCount);
 
-    // Basic bolt button
     this.basicBoltBtnEl.classList.toggle('visible', snap.basicBoltEnabled);
     if (snap.basicBoltEnabled) {
       this.basicBoltBtnEl.disabled = snap.basicBoltCooldownSec > 0;
@@ -440,56 +532,221 @@ export class BattleHud {
         snap.basicBoltCooldownSec > 0 ? `마탄 ${snap.basicBoltCooldownSec.toFixed(1)}s` : '마탄 (0)';
     }
 
-    // Hand slots rebuild only when instance composition changes
-    const handSig = snap.handSlots.map((c) => (c ? `${c.instanceId}:${c.definitionId}` : 'empty')).join('|');
+    const handSig = snap.handSlots
+      .map((c) => (c ? `${c.instanceId}:${c.definitionId}` : 'empty'))
+      .join('|');
     if (handSig !== this.lastHandSignature) {
       this.lastHandSignature = handSig;
       this.rebuildHandDom(snap);
     }
 
-    // Update card selection & mana affordability classes
-    const selectedId = snap.selection.kind === 'selected' ? snap.selection.instanceId : null;
+    const selectedIds =
+      snap.selection.kind === 'selected' ? snap.selection.selectedInstanceIds : [];
+    const isFusion = snap.selection.kind === 'selected' && snap.selection.isFusion;
+
+    this.fusionBannerEl.classList.toggle('visible', isFusion);
+    if (isFusion && snap.selection.kind === 'selected') {
+      this.fusionBannerEl.textContent = `★ 합성 준비: ${snap.selection.definition.nameKo} (비용 ${snap.selection.definition.manaCost}) ★`;
+    }
+
     this.cardsRowEl.querySelectorAll<HTMLButtonElement>('.spell-card').forEach((btn) => {
       const id = Number(btn.dataset.instanceId);
       const defId = btn.dataset.cardId ?? '';
       const def = snap.catalog[defId];
       if (!def) return;
-      btn.classList.toggle('selected', selectedId === id);
+      const isSel = selectedIds.includes(id);
+      btn.classList.toggle('selected', isSel);
+      btn.classList.toggle('fused', isSel && isFusion);
       btn.classList.toggle('insufficient', snap.mana < def.manaCost);
     });
 
-    // Discard & Cancel buttons
-    const canDiscard = snap.selection.kind === 'selected' && snap.discardCooldownSec <= 0;
+    const canDiscard =
+      snap.selection.kind === 'selected' && !isFusion && snap.discardCooldownSec <= 0;
     this.discardBtnEl.classList.toggle('ready', canDiscard);
-    this.discardBtnEl.disabled = snap.discardCooldownSec > 0;
+    this.discardBtnEl.disabled = snap.discardCooldownSec > 0 || isFusion;
     this.discardBtnEl.textContent =
       snap.discardCooldownSec > 0 ? `버리기 ${snap.discardCooldownSec.toFixed(1)}s` : '버리기';
     this.cancelBtnEl.classList.toggle('active', snap.selection.kind === 'selected');
 
-    // Self-cast confirm zone
     const isSelfSelected =
       snap.selection.kind === 'selected' &&
       snap.selection.definition.targetType === 'self' &&
       snap.overlay === 'none';
     this.selfCastZoneEl.classList.toggle('visible', isSelfSelected);
+    if (isSelfSelected && snap.selection.kind === 'selected') {
+      this.selfCastSubEl.textContent = `여기를 탭하여 ${snap.selection.definition.nameKo} 시전`;
+    }
 
-    // Overlays
+    // Overlays visibility
     this.pauseOverlayEl.classList.toggle('visible', snap.overlay === 'pause');
     this.settingsOverlayEl.classList.toggle('visible', snap.overlay === 'settings');
+    this.rewardOverlayEl.classList.toggle('visible', snap.overlay === 'reward');
+    this.routeOverlayEl.classList.toggle('visible', snap.overlay === 'route');
+    this.shopOverlayEl.classList.toggle('visible', snap.overlay === 'shop');
+    this.codexOverlayEl.classList.toggle('visible', snap.overlay === 'codex');
     this.resultOverlayEl.classList.toggle('visible', snap.overlay === 'result');
 
-    if (snap.overlay === 'result') {
-      const s = snap.summaryStats;
-      this.resultTitleEl.textContent =
-        snap.roomStatus === 'cleared' ? '✦ ROOM 01 클리어! ✦' : '전투 패배';
-      this.resultStatsEl.innerHTML = `
-        <div><span>경과 시간</span><strong>${s.elapsedSec.toFixed(1)}초</strong></div>
-        <div><span>카드 시전 / 버리기</span><strong>${s.cardsCast}회 / ${s.discardsUsed}회</strong></div>
-        <div><span>총 가한 피해</span><strong>${s.totalDamageDealt}</strong></div>
-        <div><span>실드 방어 / HP 피해</span><strong>${s.totalShieldAbsorbed} / ${s.totalHpLost}</strong></div>
-        <div><span>남은 HP / 실드</span><strong>${s.remainingHp} / ${s.remainingShield}</strong></div>
-      `;
+    const modalSig = `${snap.overlay}:${snap.gold}:${snap.hp}:${snap.deckDefinitionIds.length}:${snap.currentNodeId}:${snap.discoveredCombos.join(',')}:${snap.shopRemoveUsed}:${snap.shopHealUsed}`;
+    if (modalSig !== this.lastModalSignature) {
+      this.lastModalSignature = modalSig;
+      if (snap.overlay === 'reward') this.renderRewardModal(snap);
+      if (snap.overlay === 'route') this.renderRouteModal(snap);
+      if (snap.overlay === 'shop') this.renderShopModal(snap);
+      if (snap.overlay === 'codex') this.renderCodexModal(snap);
+      if (snap.overlay === 'result') this.renderResultModal(snap);
     }
+  }
+
+  private renderRewardModal(snap: BattleHudSnapshot): void {
+    this.rewardGridEl.innerHTML = '';
+    for (const opt of snap.activeRewards) {
+      const def = snap.catalog[opt.cardDefinitionId];
+      if (!def) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `reward-card ${opt.kind === 'duplicate_owned' ? 'duplicate' : ''}`;
+      btn.dataset.hudInteractive = 'true';
+      btn.dataset.testid = `reward-${opt.id}`;
+      btn.innerHTML = `
+        <span class="reward-badge">${opt.labelKo}</span>
+        <div class="card-icon">${getCardSvg(def.theme)}</div>
+        <strong>${def.nameKo} (마나 ${def.manaCost})</strong>
+        <span class="reward-desc">${def.shortDescKo}</span>
+      `;
+      btn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        this.controller.pickRewardOption(opt.id);
+      });
+      this.rewardGridEl.appendChild(btn);
+    }
+  }
+
+  private renderRouteModal(snap: BattleHudSnapshot): void {
+    this.routeMapEl.innerHTML = '';
+    const tiers = [1, 2, 3, 4, 5];
+    for (const tier of tiers) {
+      const col = document.createElement('div');
+      col.className = 'route-tier';
+      const nodes = snap.routeGraph.filter((n) => n.tier === tier);
+      for (const node of nodes) {
+        const isCurrent = node.id === snap.currentNodeId;
+        const isCleared = snap.clearedNodeIds.includes(node.id);
+        const isAvailable = snap.availableNextNodeIds.includes(node.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `route-node ${isCurrent ? 'current' : ''} ${isCleared ? 'cleared' : ''} ${isAvailable ? 'available' : ''}`;
+        btn.disabled = !isAvailable;
+        btn.dataset.hudInteractive = 'true';
+        btn.dataset.testid = `route-${node.id}`;
+        const icon =
+          node.type === 'boss'
+            ? '👑'
+            : node.type === 'shop'
+              ? '🪙'
+              : node.type === 'rest'
+                ? '🔥'
+                : '⚔️';
+        btn.innerHTML = `
+          <span class="route-title">${icon} ${node.nameKo}</span>
+          <span class="route-sub">${node.riskLabelKo}</span>
+        `;
+        if (isAvailable) {
+          btn.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            this.controller.selectNextRouteNode(node.id);
+          });
+        }
+        col.appendChild(btn);
+      }
+      this.routeMapEl.appendChild(col);
+    }
+  }
+
+  private renderShopModal(snap: BattleHudSnapshot): void {
+    this.shopBodyEl.innerHTML = '';
+
+    const topRow = document.createElement('div');
+    topRow.className = 'shop-items-row';
+    for (const item of snap.activeShopItems) {
+      const def = snap.catalog[item.cardDefinitionId];
+      if (!def) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'reward-card';
+      btn.disabled = item.purchased || snap.gold < item.price;
+      btn.dataset.hudInteractive = 'true';
+      btn.dataset.testid = `shop-buy-${item.id}`;
+      btn.innerHTML = `
+        <span class="reward-badge">${item.purchased ? '구매 완료' : `${item.price}G`}</span>
+        <strong>${def.nameKo}</strong>
+        <span class="reward-desc">${def.shortDescKo}</span>
+      `;
+      btn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        this.controller.buyShopCard(item.id);
+      });
+      topRow.appendChild(btn);
+    }
+    this.shopBodyEl.appendChild(topRow);
+
+    const services = document.createElement('div');
+    services.className = 'shop-services';
+
+    const healBtn = document.createElement('button');
+    healBtn.type = 'button';
+    healBtn.className = 'secondary-btn';
+    healBtn.disabled = snap.shopHealUsed || snap.gold < SHOP_HEAL_PRICE || snap.hp >= snap.maxHp;
+    healBtn.textContent = snap.shopHealUsed ? '회복 완료' : `HP +25 회복 (${SHOP_HEAL_PRICE}G)`;
+    healBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.buyShopHeal();
+    });
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'secondary-btn';
+    removeBtn.disabled =
+      snap.shopRemoveUsed || snap.gold < SHOP_REMOVE_PRICE || snap.deckDefinitionIds.length <= 5;
+    removeBtn.textContent = snap.shopRemoveUsed
+      ? '카드 제거 완료'
+      : `덱 1장 압축 제거 (${SHOP_REMOVE_PRICE}G · 현재 ${snap.deckDefinitionIds.length}장)`;
+    removeBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.removeShopCard(0);
+    });
+
+    services.appendChild(healBtn);
+    services.appendChild(removeBtn);
+    this.shopBodyEl.appendChild(services);
+  }
+
+  private renderCodexModal(snap: BattleHudSnapshot): void {
+    this.codexListEl.innerHTML = '';
+    const ids: ComboId[] = ['fireball_fusion', 'oil_ignition', 'projectile_reflect'];
+    for (const id of ids) {
+      const entry = COMBO_CODEX_CATALOG[id];
+      const discovered = snap.discoveredCombos.includes(id);
+      const row = document.createElement('div');
+      row.className = `codex-row ${discovered ? 'discovered' : ''}`;
+      row.innerHTML = discovered
+        ? `<strong>✦ ${entry.titleKo}</strong><p>${entry.ruleKo}</p>`
+        : `<strong>??? (미발견)</strong><p>전투 중 연계를 발동하면 규칙이 기록됩니다.</p>`;
+      this.codexListEl.appendChild(row);
+    }
+  }
+
+  private renderResultModal(snap: BattleHudSnapshot): void {
+    const t = snap.runTotals;
+    this.resultTitleEl.textContent = snap.isRunVictory
+      ? '✦ 보스 격파 — 런 클리어! ✦'
+      : '전투 패배';
+    this.resultStatsEl.innerHTML = `
+      <div><span>돌파한 전투방</span><strong>${t.roomsCleared}방</strong></div>
+      <div><span>총 카드 시전 / 합성</span><strong>${t.cardsCast}회 / ${t.fusionsCast}회</strong></div>
+      <div><span>기름 점화 / 투사체 반사</span><strong>${t.ignitionsTriggered}회 / ${t.reflectionsTriggered}회</strong></div>
+      <div><span>총 가한 피해</span><strong>${t.totalDamageDealt}</strong></div>
+      <div><span>최종 HP / 골드</span><strong>${snap.hp}/${snap.maxHp} · ${snap.gold}G</strong></div>
+    `;
   }
 
   private rebuildHandDom(snap: BattleHudSnapshot): void {

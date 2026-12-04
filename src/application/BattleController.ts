@@ -10,12 +10,26 @@ import type {
   CardInstance,
   CastTarget,
 } from '../domain/cards/types.ts';
-import { TICK_RATE, type EnemyEntity } from '../domain/enemies/EnemyStateMachine.ts';
+import {
+  STAGE_C_ROOM_WAVES,
+  TICK_RATE,
+  type EnemyEntity,
+} from '../domain/enemies/EnemyStateMachine.ts';
 import {
   DEFAULT_BALANCE_CONFIG,
   getShieldCapForConfig,
   type BalanceConfig,
 } from '../domain/run/BalanceConfig.ts';
+import {
+  COMBO_CODEX_CATALOG,
+  RunState,
+  STAGE_C_ROUTE_GRAPH,
+  type ComboId,
+  type RewardOption,
+  type RouteNode,
+  type RunTelemetryTotals,
+  type ShopItem,
+} from '../domain/run/RunState.ts';
 import {
   INITIAL_SELECTION_STATE,
   cancelSelection,
@@ -27,7 +41,15 @@ import type { LogicalPos } from '../domain/spatial/BattleProjectionMath.ts';
 import { SoundEffects } from '../infrastructure/SoundEffects.ts';
 import { TelemetryLogger } from '../infrastructure/TelemetryLogger.ts';
 
-export type OverlayMode = 'none' | 'pause' | 'settings' | 'result';
+export type OverlayMode =
+  | 'none'
+  | 'pause'
+  | 'settings'
+  | 'reward'
+  | 'route'
+  | 'shop'
+  | 'codex'
+  | 'result';
 
 export interface BattleHudSnapshot {
   readonly hp: number;
@@ -38,15 +60,21 @@ export interface BattleHudSnapshot {
   readonly mana: number;
   readonly maxMana: number;
   readonly manaRegenPerSec: number;
+  readonly gold: number;
+  readonly roomNameKo: string;
+  readonly currentNodeId: string;
+  readonly isBossRoom: boolean;
   readonly waveNumber: number;
   readonly totalWaves: number;
   readonly roomStatus: RoomStatus;
+  readonly isRunVictory: boolean;
   readonly paused: boolean;
   readonly overlay: OverlayMode;
   readonly handSlots: readonly (CardInstance | null)[];
   readonly drawCount: number;
   readonly discardCount: number;
   readonly discardCooldownSec: number;
+  readonly reflectWindowSec: number;
   readonly basicBoltEnabled: boolean;
   readonly basicBoltCooldownSec: number;
   readonly catalog: Readonly<Record<string, CardDefinition>>;
@@ -57,6 +85,16 @@ export interface BattleHudSnapshot {
   readonly manaShortageWarning: string | null;
   readonly config: BalanceConfig;
   readonly summaryStats: BattleSummaryStats;
+  readonly runTotals: RunTelemetryTotals;
+  readonly deckDefinitionIds: readonly string[];
+  readonly activeRewards: readonly RewardOption[];
+  readonly activeShopItems: readonly ShopItem[];
+  readonly shopRemoveUsed: boolean;
+  readonly shopHealUsed: boolean;
+  readonly routeGraph: readonly RouteNode[];
+  readonly clearedNodeIds: readonly string[];
+  readonly availableNextNodeIds: readonly string[];
+  readonly discoveredCombos: readonly ComboId[];
   readonly castCount: number;
   readonly uiBlockedCount: number;
 }
@@ -66,25 +104,31 @@ type EventListener = (event: BattleEvent) => void;
 
 export class BattleController {
   private config: BalanceConfig = { ...DEFAULT_BALANCE_CONFIG };
+  private runSeed = 2026;
+  private run = new RunState({ seed: this.runSeed, config: this.config });
   private clock = new BattleClock();
-  private battle = new BattleState({ config: this.config, seed: 2026 });
+  private battle!: BattleState;
   private selection: SelectionState = INITIAL_SELECTION_STATE;
 
   private overlay: OverlayMode = 'none';
+  private isRunVictory = false;
   private hoverLogical: LogicalPos | null = null;
   private hoverEnemyId: number | null = null;
-  private statusMessage = '카드를 선택한 뒤 적을 탭해 시전하세요';
+  private statusMessage = '카드를 선택한 뒤 적 또는 바닥을 탭해 시전하세요';
   private manaShortageWarning: string | null = null;
   private manaWarningTimerSec = 0;
 
   private castCount = 0;
   private uiBlockedCount = 0;
-  private runSeed = 2026;
 
   public readonly sound = new SoundEffects();
   private readonly telemetry = new TelemetryLogger();
   private readonly snapshotListeners = new Set<SnapshotListener>();
   private readonly eventListeners = new Set<EventListener>();
+
+  constructor() {
+    this.startBattleForCurrentNode();
+  }
 
   subscribe(listener: SnapshotListener): () => void {
     this.snapshotListeners.add(listener);
@@ -101,15 +145,16 @@ export class BattleController {
     return this.battle.enemies;
   }
 
-  getSelection(): SelectionState {
-    return this.selection;
-  }
-
   getBattleState(): BattleState {
     return this.battle;
   }
 
+  getRunState(): RunState {
+    return this.run;
+  }
+
   getSnapshot(): BattleHudSnapshot {
+    const node = this.run.getCurrentNode();
     return {
       hp: this.battle.vitals.hp,
       maxHp: this.battle.vitals.maxHp,
@@ -119,15 +164,21 @@ export class BattleController {
       mana: this.battle.mana,
       maxMana: this.config.maxMana,
       manaRegenPerSec: this.config.manaRegenPerSec,
+      gold: this.run.gold,
+      roomNameKo: node.nameKo,
+      currentNodeId: node.id,
+      isBossRoom: node.type === 'boss',
       waveNumber: this.battle.currentWaveIndex + 1,
       totalWaves: this.battle.waves.length,
       roomStatus: this.battle.roomStatus,
+      isRunVictory: this.isRunVictory,
       paused: this.clock.isPaused(),
       overlay: this.overlay,
       handSlots: this.battle.deck.handSlots,
       drawCount: this.battle.deck.drawPile.length,
       discardCount: this.battle.deck.discardPile.length,
       discardCooldownSec: this.battle.discardCooldownTicks / TICK_RATE,
+      reflectWindowSec: this.battle.reflectWindowTicks / TICK_RATE,
       basicBoltEnabled: this.config.basicBoltEnabled,
       basicBoltCooldownSec: this.battle.basicBoltCooldownTicks / TICK_RATE,
       catalog: this.battle.catalog,
@@ -138,6 +189,16 @@ export class BattleController {
       manaShortageWarning: this.manaShortageWarning,
       config: this.config,
       summaryStats: this.battle.getSummaryStats(),
+      runTotals: { ...this.run.totals },
+      deckDefinitionIds: [...this.run.deckDefinitionIds],
+      activeRewards: this.run.activeRewards,
+      activeShopItems: this.run.activeShopItems,
+      shopRemoveUsed: this.run.shopRemoveUsed,
+      shopHealUsed: this.run.shopHealUsed,
+      routeGraph: STAGE_C_ROUTE_GRAPH,
+      clearedNodeIds: [...this.run.clearedNodeIds],
+      availableNextNodeIds: this.run.getAvailableNextNodes().map((n) => n.id),
+      discoveredCombos: Array.from(this.run.discoveredCombos),
       castCount: this.castCount,
       uiBlockedCount: this.uiBlockedCount,
     };
@@ -156,7 +217,7 @@ export class BattleController {
 
     const prevManaTenth = Math.floor(this.battle.mana * 10);
     const prevDiscardTenth = Math.ceil((this.battle.discardCooldownTicks / TICK_RATE) * 10);
-    const prevBoltTenth = Math.ceil((this.battle.basicBoltCooldownTicks / TICK_RATE) * 10);
+    const prevReflectTenth = Math.ceil((this.battle.reflectWindowTicks / TICK_RATE) * 10);
 
     const { steps } = this.clock.advance(dtSec, () => {
       const events = this.battle.stepTick();
@@ -170,15 +231,14 @@ export class BattleController {
       steps > 0 &&
       (Math.floor(this.battle.mana * 10) !== prevManaTenth ||
         Math.ceil((this.battle.discardCooldownTicks / TICK_RATE) * 10) !== prevDiscardTenth ||
-        Math.ceil((this.battle.basicBoltCooldownTicks / TICK_RATE) * 10) !== prevBoltTenth)
+        Math.ceil((this.battle.reflectWindowTicks / TICK_RATE) * 10) !== prevReflectTenth)
     ) {
       dirty = true;
     }
 
-    // Clear selection if the selected card is no longer in hand
     if (
       this.selection.kind === 'selected' &&
-      this.battle.deck.findHandSlotIndex(this.selection.instanceId) === -1
+      this.selection.selectedInstanceIds.some((id) => this.battle.deck.findHandSlotIndex(id) === -1)
     ) {
       this.selection = INITIAL_SELECTION_STATE;
       dirty = true;
@@ -199,22 +259,42 @@ export class BattleController {
     const def = this.battle.catalog[instance.definitionId];
     if (!def) return;
 
-    this.selection = selectCardInHand(this.selection, instance, def);
+    const handLookup = (id: number) => {
+      const idx = this.battle.deck.findHandSlotIndex(id);
+      if (idx === -1) return null;
+      const inst = this.battle.deck.handSlots[idx]!;
+      return { instance: inst, definition: this.battle.catalog[inst.definitionId] };
+    };
+
+    this.selection = selectCardInHand(
+      this.selection,
+      instance,
+      def,
+      this.battle.catalog,
+      handLookup,
+    );
     this.sound.playSelect();
 
     if (this.selection.kind === 'idle') {
       this.statusMessage = '선택 취소됨';
     } else {
-      const shortage = Math.max(0, def.manaCost - Math.floor(this.battle.mana));
+      const activeDef = this.selection.definition;
+      const shortage = Math.max(0, activeDef.manaCost - Math.floor(this.battle.mana));
       if (shortage > 0) {
-        this.setManaShortage(`마나 ${shortage} 부족 (비용 ${def.manaCost})`);
+        this.setManaShortage(`마나 ${shortage} 부족 (비용 ${activeDef.manaCost})`);
       } else {
         this.manaShortageWarning = null;
       }
-      this.statusMessage =
-        def.targetType === 'self'
-          ? `[${def.nameKo}] 중앙 확인 존을 탭해 실드 회복`
-          : `[${def.nameKo}] 적을 탭해 시전 (비용 ${def.manaCost})`;
+
+      if (this.selection.isFusion) {
+        this.statusMessage = `★ 합성 준비: ${activeDef.nameKo} (비용 ${activeDef.manaCost}) — 바닥을 탭해 광역 시전`;
+      } else if (activeDef.targetType === 'self') {
+        this.statusMessage = `[${activeDef.nameKo}] 중앙 확인 존을 탭해 시전`;
+      } else if (activeDef.targetType === 'ground_area') {
+        this.statusMessage = `[${activeDef.nameKo}] 바닥을 탭해 범위 시전 (R=${activeDef.areaRadius.toFixed(2)})`;
+      } else {
+        this.statusMessage = `[${activeDef.nameKo}] 적을 탭해 시전 (동일 화염구 추가 선택 시 합성)`;
+      }
     }
 
     this.emitSnapshot();
@@ -225,6 +305,12 @@ export class BattleController {
     if (this.clock.isPaused() || this.battle.roomStatus !== 'active') return;
     if (this.selection.kind !== 'selected') {
       this.statusMessage = '버릴 카드를 먼저 선택하세요';
+      this.emitSnapshot();
+      return;
+    }
+    // Discard is disabled during fusion selection per design doc
+    if (this.selection.isFusion) {
+      this.statusMessage = '합성 준비 중에는 버릴 수 없습니다 (먼저 선택 해제)';
       this.emitSnapshot();
       return;
     }
@@ -247,7 +333,7 @@ export class BattleController {
   }
 
   handleCancel(): void {
-    if (this.overlay === 'pause' || this.overlay === 'settings') {
+    if (this.overlay === 'pause' || this.overlay === 'settings' || this.overlay === 'codex') {
       this.resumeBattle();
       return;
     }
@@ -291,7 +377,10 @@ export class BattleController {
     }
 
     if (!target) {
-      this.statusMessage = '유효한 적을 탭하세요 (자원 미소비)';
+      this.statusMessage =
+        def.targetType === 'ground_area'
+          ? '전장 바닥을 탭해 시전하세요 (자원 미소비)'
+          : '유효한 적을 탭하세요 (자원 미소비)';
       this.emitSnapshot();
       return false;
     }
@@ -306,7 +395,7 @@ export class BattleController {
     this.battle.enqueueCommand({
       kind: 'cast',
       command: {
-        selectedInstanceIds: [this.selection.instanceId],
+        selectedInstanceIds: [...this.selection.selectedInstanceIds],
         target,
       },
     });
@@ -333,7 +422,7 @@ export class BattleController {
     this.battle.enqueueCommand({
       kind: 'cast',
       command: {
-        selectedInstanceIds: [this.selection.instanceId],
+        selectedInstanceIds: [...this.selection.selectedInstanceIds],
         target: { kind: 'self' },
       },
     });
@@ -348,13 +437,85 @@ export class BattleController {
     this.emitSnapshot();
   }
 
+  // ---- Run Loop Actions (Reward / Route / Shop / Codex) ----
+
+  pickRewardOption(optionId: string): void {
+    if (!this.run.pickReward(optionId)) return;
+    this.overlay = 'route';
+    this.statusMessage = '다음 이동할 방을 선택하세요';
+    this.emitSnapshot();
+  }
+
+  skipReward(): void {
+    this.run.skipReward();
+    this.overlay = 'route';
+    this.statusMessage = '보상을 건너뛰고 경로를 선택합니다';
+    this.emitSnapshot();
+  }
+
+  selectNextRouteNode(nodeId: string): void {
+    const node = this.run.moveToNode(nodeId);
+    if (!node) return;
+
+    if (node.type === 'shop') {
+      this.clock.setPaused(true);
+      this.overlay = 'shop';
+      this.statusMessage = `${node.nameKo} 입장 — 골드 ${this.run.gold}G`;
+      this.emitSnapshot();
+      return;
+    }
+
+    if (node.type === 'rest') {
+      this.clock.setPaused(true);
+      this.overlay = 'route';
+      this.statusMessage = `모닥불에서 휴식! HP +30 회복 (현재 ${this.run.hp}/${this.run.maxHp})`;
+      this.emitSnapshot();
+      return;
+    }
+
+    this.startBattleForCurrentNode();
+    this.emitSnapshot();
+  }
+
+  buyShopCard(itemId: string): void {
+    if (this.run.buyShopCard(itemId)) {
+      this.sound.playSelect();
+      this.emitSnapshot();
+    }
+  }
+
+  removeShopCard(deckIndex: number): void {
+    if (this.run.removeCardAtShop(deckIndex)) {
+      this.sound.playSelect();
+      this.emitSnapshot();
+    }
+  }
+
+  buyShopHeal(): void {
+    if (this.run.buyShopHeal()) {
+      this.sound.playShield();
+      this.emitSnapshot();
+    }
+  }
+
+  leaveShop(): void {
+    this.run.leaveShop();
+    this.overlay = 'route';
+    this.statusMessage = '상점을 나섰습니다 — 다음 방을 선택하세요';
+    this.emitSnapshot();
+  }
+
+  openCodexModal(): void {
+    this.clock.setPaused(true);
+    this.overlay = 'codex';
+    this.emitSnapshot();
+  }
+
   openPauseMenu(reason?: string): void {
-    if (this.battle.roomStatus !== 'active') return;
+    if (this.overlay !== 'none' || this.battle.roomStatus !== 'active') return;
     this.clock.setPaused(true);
     this.overlay = 'pause';
-    if (reason) {
-      this.statusMessage = reason;
-    }
+    if (reason) this.statusMessage = reason;
     this.emitSnapshot();
   }
 
@@ -366,7 +527,7 @@ export class BattleController {
 
   resumeBattle(): void {
     if (this.battle.roomStatus !== 'active') {
-      this.overlay = 'result';
+      this.overlay = this.isRunVictory || this.battle.roomStatus === 'defeated' ? 'result' : 'route';
     } else {
       this.overlay = 'none';
       this.clock.setPaused(false);
@@ -376,18 +537,35 @@ export class BattleController {
 
   updateBalanceConfigAndRestart(partial: Partial<BalanceConfig>): void {
     this.config = { ...this.config, ...partial };
-    this.restartRoom();
+    this.startNewRun();
   }
 
-  restartRoom(): void {
+  startNewRun(): void {
     this.runSeed += 1;
+    this.run = new RunState({ seed: this.runSeed, config: this.config });
+    this.isRunVictory = false;
+    this.startBattleForCurrentNode();
+    this.emitSnapshot();
+  }
+
+  private startBattleForCurrentNode(): void {
+    const node = this.run.getCurrentNode();
+    const waves = STAGE_C_ROOM_WAVES[node.waveKey ?? 'room_1'] ?? STAGE_C_ROOM_WAVES.room_1;
     this.clock = new BattleClock();
-    this.battle = new BattleState({ config: this.config, seed: this.runSeed });
+    this.battle = new BattleState({
+      config: this.config,
+      seed: this.runSeed + this.run.clearedNodeIds.length * 37,
+      waves,
+      deckDefinitionIds: this.run.deckDefinitionIds,
+      initialHp: this.run.hp,
+    });
     this.selection = INITIAL_SELECTION_STATE;
     this.overlay = 'none';
     this.manaShortageWarning = null;
-    this.statusMessage = '방 재시작 — 카드를 선택해 전투를 시작하세요';
-    this.emitSnapshot();
+    this.statusMessage =
+      node.type === 'boss'
+        ? `보스전! ${node.nameKo} 출현 (위치 이동 면역)`
+        : `${node.nameKo} 입장 — 카드를 선택해 전투 시작`;
   }
 
   private setManaShortage(msg: string): void {
@@ -400,11 +578,16 @@ export class BattleController {
     switch (evt.kind) {
       case 'cast_succeeded':
         this.castCount += 1;
+        this.run.totals.cardsCast += 1;
+        if (evt.isFusion) this.run.totals.fusionsCast += 1;
         this.manaShortageWarning = null;
-        if (evt.definition.id === 'fireball') this.sound.playFireball();
-        else if (evt.definition.id === 'frost') this.sound.playFrost();
-        else if (evt.definition.id === 'shield_charge') this.sound.playShield();
-        this.statusMessage = `${evt.definition.nameKo} 시전!`;
+        if (evt.definition.theme === 'fire') this.sound.playFireball();
+        else if (evt.definition.theme === 'frost' || evt.definition.theme === 'wind')
+          this.sound.playFrost();
+        else this.sound.playShield();
+        this.statusMessage = evt.isFusion
+          ? `★ 합성 시전: ${evt.definition.nameKo}!`
+          : `${evt.definition.nameKo} 시전!`;
         break;
       case 'cast_failed':
         if (evt.reason === 'insufficient_mana') {
@@ -413,16 +596,22 @@ export class BattleController {
           this.statusMessage = '대상이 이미 처치됨 — 다시 지정하세요';
         }
         break;
+      case 'combo_triggered': {
+        const newlyFound = this.run.discoverCombo(evt.comboId);
+        if (evt.comboId === 'oil_ignition') this.run.totals.ignitionsTriggered += 1;
+        if (evt.comboId === 'projectile_reflect') this.run.totals.reflectionsTriggered += 1;
+        const entry = COMBO_CODEX_CATALOG[evt.comboId];
+        this.statusMessage = newlyFound
+          ? `📖 새 조합 발견: [${entry.titleKo}]!`
+          : `✦ 연계 발동: ${entry.titleKo}!`;
+        break;
+      }
       case 'discard_succeeded':
         this.statusMessage = '카드 1장 버리기 완료 (3초 쿨타임)';
         break;
-      case 'discard_failed':
-        if (evt.reason === 'cooldown') {
-          this.statusMessage = '버리기 쿨타임 대기 중';
-        }
-        break;
       case 'enemy_struck_player':
         this.sound.playEnemyHit(evt.hpLost);
+        this.run.totals.totalHpLost += evt.hpLost;
         this.statusMessage =
           evt.hpLost > 0
             ? `${evt.enemyNameKo} 타격! 실드 -${evt.shieldAbsorbed}, HP -${evt.hpLost}`
@@ -431,18 +620,27 @@ export class BattleController {
       case 'wave_started':
         this.statusMessage = `WAVE ${evt.waveNumber} / ${evt.totalWaves} 출현!`;
         break;
-      case 'room_cleared':
+      case 'room_cleared': {
         this.clock.setPaused(true);
-        this.overlay = 'result';
         this.sound.playVictory();
-        this.statusMessage = 'ROOM 01 클리어!';
-        this.telemetry.record('cast_ok', JSON.stringify(evt.stats));
+        this.run.totals.totalDamageDealt += evt.stats.totalDamageDealt;
+        const res = this.run.completeCurrentCombatRoom(evt.stats.remainingHp);
+        if (res.isRunVictory) {
+          this.isRunVictory = true;
+          this.overlay = 'result';
+          this.statusMessage = '✦ 심연의 리치 군주 격파 — 런 클리어! ✦';
+        } else {
+          this.overlay = 'reward';
+          this.statusMessage = `전투 승리! (+${res.goldAwarded}G) 보상을 선택하세요`;
+        }
         break;
+      }
       case 'player_defeated':
         this.clock.setPaused(true);
+        this.run.totals.totalDamageDealt += evt.stats.totalDamageDealt;
+        this.isRunVictory = false;
         this.overlay = 'result';
-        this.statusMessage = '전투 패배 — 전략을 조정해 다시 도전하세요';
-        this.telemetry.record('cast_fail', JSON.stringify(evt.stats));
+        this.statusMessage = '전투 패배 — 새 런으로 다시 도전하세요';
         break;
     }
 

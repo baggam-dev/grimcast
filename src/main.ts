@@ -27,7 +27,6 @@ window.addEventListener('resize', () => {
   dungeon.resize();
 });
 
-// B-08: Automatic pause safety on window blur or mobile tab backgrounding
 window.addEventListener('blur', () => {
   controller.openPauseMenu('포커스 이탈로 자동 일시정지됨');
 });
@@ -47,7 +46,9 @@ declare global {
       getBufferSize: () => ReturnType<DungeonScene['getBufferSize']>;
       getEnemyScreenPos: (enemyId: number) => { x: number; y: number } | null;
       getGroundScreenPos: (x: number, d: number) => { x: number; y: number };
-      forceEnemyWindup: (enemyId: number, ratio?: number) => void;
+      setupFusionDemo: () => void;
+      forceClearCurrentRoom: () => void;
+      jumpToBoss: () => void;
     };
   }
 }
@@ -75,12 +76,38 @@ window.__GRIMCAST_DEBUG__ = {
     const sp = projection.worldToScreen(worldPos, dungeon.camera, rect.width, rect.height);
     return { x: rect.left + sp.x, y: rect.top + sp.y };
   },
-  forceEnemyWindup: (enemyId: number, ratio = 0.72) => {
-    const enemy = controller.getEnemies().find((e) => e.id === enemyId && e.alive);
-    if (!enemy) return;
-    enemy.d = enemy.meleeRangeD;
-    enemy.phase = 'winding_up';
-    enemy.windupProgressTicks = Math.round(enemy.windupDurationTicks * ratio);
+  setupFusionDemo: () => {
+    const b = controller.getBattleState();
+    b.mana = 8;
+    b.deck.handSlots[0] = { instanceId: 901, definitionId: 'fireball' };
+    b.deck.handSlots[4] = { instanceId: 905, definitionId: 'fireball' };
+    b.field.spawnZone('oil', { x: 0.0, d: 0.52 }, 0.32);
+    // Trigger mage windup so [◎] ranged telegraph is also visible
+    const mage = b.enemies.find((e) => e.archetype === 'mage');
+    if (mage) {
+      mage.d = mage.preferredRangeD;
+      mage.phase = 'winding_up';
+      mage.windupProgressTicks = Math.round(mage.windupDurationTicks * 0.65);
+    }
+  },
+  forceClearCurrentRoom: () => {
+    const b = controller.getBattleState();
+    b.currentWaveIndex = b.waves.length - 1;
+    for (const e of b.enemies) {
+      e.hp = 0;
+      e.alive = false;
+      e.phase = 'dead';
+    }
+  },
+  jumpToBoss: () => {
+    const run = controller.getRunState();
+    run.currentNodeId = 'rest_4b';
+    controller.selectNextRouteNode('boss_room');
+    const boss = controller.getEnemies().find((e) => e.archetype === 'boss');
+    if (boss) {
+      boss.phase = 'winding_up';
+      boss.windupProgressTicks = Math.round(boss.windupDurationTicks * 0.7);
+    }
   },
 };
 
@@ -92,7 +119,10 @@ dungeon.renderer.setAnimationLoop(() => {
 
   controller.stepFrame(dt);
   const snap = controller.getSnapshot();
-  dungeon.syncEnemies(controller.getEnemies(), snap.selection, snap.hoverEnemyId);
+  const b = controller.getBattleState();
+  dungeon.syncEnemies(b.enemies, snap.selection, snap.hoverEnemyId);
+  dungeon.syncFieldZones(b.field.zones);
+  dungeon.syncEnemyProjectiles(b.enemyProjectiles);
   dungeon.syncGroundPreview(snap.selection, snap.hoverLogical);
   dungeon.render(dt);
 });

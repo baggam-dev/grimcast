@@ -12,7 +12,9 @@ export type SelectionState =
   | {
       readonly kind: 'selected';
       readonly instanceId: number;
+      readonly selectedInstanceIds: readonly number[];
       readonly definition: CardDefinition;
+      readonly isFusion: boolean;
       readonly previewTarget: CastTarget | null;
     };
 
@@ -44,20 +46,68 @@ export function isTargetCompatible(targetType: TargetType, target: CastTarget): 
   }
 }
 
+/**
+ * Supports single-card selection AND non-adjacent 2-card fusion (e.g. Fireball + Fireball -> Inferno).
+ * - Tapping the only selected card cancels to idle.
+ * - Tapping a second fusible identical card (regardless of hand slot) enters fusion ready state.
+ * - Tapping one of two fused cards returns to single-card selection of the remaining card.
+ * - Tapping an incompatible card switches selection to the newly tapped card.
+ */
 export function selectCardInHand(
   state: SelectionState,
   instance: CardInstance,
   definition: CardDefinition,
+  catalog?: Readonly<Record<string, CardDefinition>>,
+  handLookup?: (id: number) => { instance: CardInstance; definition: CardDefinition } | null,
 ): SelectionState {
-  // Tapping the already-selected card cancels selection.
-  if (state.kind === 'selected' && state.instanceId === instance.instanceId) {
-    return INITIAL_SELECTION_STATE;
+  if (state.kind === 'selected') {
+    const alreadyIdx = state.selectedInstanceIds.indexOf(instance.instanceId);
+
+    // Tapping an already-selected card
+    if (alreadyIdx !== -1) {
+      if (state.selectedInstanceIds.length === 1) {
+        return INITIAL_SELECTION_STATE;
+      }
+      // Return to single selection of the remaining card
+      const remainingId = state.selectedInstanceIds.find((id) => id !== instance.instanceId)!;
+      const remaining = handLookup?.(remainingId);
+      if (!remaining) return INITIAL_SELECTION_STATE;
+      return {
+        kind: 'selected',
+        instanceId: remaining.instance.instanceId,
+        selectedInstanceIds: [remaining.instance.instanceId],
+        definition: remaining.definition,
+        isFusion: false,
+        previewTarget: remaining.definition.targetType === 'self' ? { kind: 'self' } : null,
+      };
+    }
+
+    // Check non-adjacent identical card fusion (1 selected -> 2 selected)
+    if (
+      state.selectedInstanceIds.length === 1 &&
+      !state.isFusion &&
+      state.definition.id === definition.id &&
+      definition.fusionResultId &&
+      catalog?.[definition.fusionResultId]
+    ) {
+      const fusedDef = catalog[definition.fusionResultId];
+      return {
+        kind: 'selected',
+        instanceId: state.instanceId,
+        selectedInstanceIds: [state.instanceId, instance.instanceId],
+        definition: fusedDef,
+        isFusion: true,
+        previewTarget: fusedDef.targetType === 'self' ? { kind: 'self' } : null,
+      };
+    }
   }
 
   return {
     kind: 'selected',
     instanceId: instance.instanceId,
+    selectedInstanceIds: [instance.instanceId],
     definition,
+    isFusion: false,
     previewTarget: definition.targetType === 'self' ? { kind: 'self' } : null,
   };
 }
@@ -87,19 +137,17 @@ export function confirmSelectionTarget(
   }
 
   if (target === null || !isTargetCompatible(state.definition.targetType, target)) {
-    // Invalid target preserves current selection without consuming resources.
     return { ok: false, reason: 'invalid_or_dead_target', nextState: state };
   }
 
   if (availableMana < state.definition.manaCost) {
-    // Insufficient mana keeps selection so player sees shortage feedback.
     return { ok: false, reason: 'insufficient_mana', nextState: state };
   }
 
   return {
     ok: true,
     command: {
-      selectedInstanceIds: [state.instanceId],
+      selectedInstanceIds: [...state.selectedInstanceIds],
       target,
     },
     definition: state.definition,

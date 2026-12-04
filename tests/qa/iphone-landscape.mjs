@@ -57,116 +57,100 @@ async function main() {
     await page.waitForFunction(() => window.renderer && window.renderer.info.render.calls > 0, null, {
       timeout: 15000,
     });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(250);
 
     const renderInfo = await page.evaluate(() => ({
       drawCalls: window.renderer.info.render.calls,
       triangles: window.renderer.info.render.triangles,
       buffer: window.__GRIMCAST_DEBUG__.getBufferSize(),
     }));
-
     if (renderInfo.buffer.height !== 360) {
       throw new Error(`Expected 360p pixel buffer height, got ${renderInfo.buffer.height}`);
     }
 
-    // Put enemy 1 into attack telegraph windup so we verify [!] icon + gauge visually
-    await page.evaluate(() => window.__GRIMCAST_DEBUG__.forceEnemyWindup(1, 0.72));
-    await page.waitForTimeout(180);
-
-    // 1) Active combat screenshot with enemy attack telegraph & live 5-card hand
-    await page.screenshot({ path: resolve(OUT_DIR, '01-stage-b-combat.png') });
-
-    // 2) Verify UI click-through blocking: click bottom HUD bar empty area -> 0 casts
-    const hudBox = await page.locator('[data-testid="hud-bottom"]').boundingBox();
-    if (!hudBox) throw new Error('hud-bottom missing');
-    await page.mouse.click(hudBox.x + 8, hudBox.y + hudBox.height - 8);
-    const afterHudClick = await page.evaluate(() => window.__GRIMCAST_DEBUG__.getSnapshot());
-    if (afterHudClick.castCount !== 0) {
-      throw new Error(`UI click-through detected! castCount=${afterHudClick.castCount}`);
-    }
-
-    // 3) Cast a single_enemy card at enemy 1 and verify HP drops + draw pile decrements
-    const singleCardSlot = await page.evaluate(() => {
-      const snap = window.__GRIMCAST_DEBUG__.getSnapshot();
-      const idx = snap.handSlots.findIndex(
-        (c) => c && snap.catalog[c.definitionId].targetType === 'single_enemy',
-      );
-      return idx + 1;
-    });
-    if (singleCardSlot <= 0) throw new Error('No single_enemy card in opening hand');
-
-    const enemy1HpBefore = await page.evaluate(
-      () => window.__GRIMCAST_DEBUG__.getEnemies()[0].hp,
-    );
-    await page.click(`[data-testid="card-slot-${singleCardSlot}"]`);
-    const enemy1Pos = await page.evaluate(() => window.__GRIMCAST_DEBUG__.getEnemyScreenPos(1));
-    if (!enemy1Pos) throw new Error('Enemy 1 screen pos unavailable');
-    await page.mouse.click(enemy1Pos.x, enemy1Pos.y);
-    await page.waitForFunction(
-      (hpBefore) => {
-        const snap = window.__GRIMCAST_DEBUG__.getSnapshot();
-        const e1 = window.__GRIMCAST_DEBUG__.getEnemies()[0];
-        return snap.castCount >= 1 && (!e1 || e1.hp < hpBefore);
-      },
-      enemy1HpBefore,
-      { timeout: 5000 },
-    );
-
-    const afterCast = await page.evaluate(() => ({
-      snap: window.__GRIMCAST_DEBUG__.getSnapshot(),
-      enemy1Hp: window.__GRIMCAST_DEBUG__.getEnemies()[0]?.hp ?? 0,
-    }));
-
-    // 4) Test Discard (select slot 1 -> click discard-btn -> wait for cooldown > 0)
+    // 1) Non-adjacent Fusion (slot 1 + slot 5) + 3D Oil Zone + Mage [◎] telegraph
+    await page.evaluate(() => window.__GRIMCAST_DEBUG__.setupFusionDemo());
+    await page.waitForTimeout(200);
     await page.click('[data-testid="card-slot-1"]');
-    await page.click('[data-testid="discard-btn"]');
+    await page.click('[data-testid="card-slot-5"]');
     await page.waitForFunction(
-      () => window.__GRIMCAST_DEBUG__.getSnapshot().discardCooldownSec > 0,
+      () => {
+        const s = window.__GRIMCAST_DEBUG__.getSnapshot().selection;
+        return s.kind === 'selected' && s.isFusion;
+      },
       null,
       { timeout: 5000 },
     );
-    const afterDiscard = await page.evaluate(() => window.__GRIMCAST_DEBUG__.getSnapshot());
 
-    // 5) Open BalanceConfig debug modal (⚙️) -> verify pause & capture screenshot
-    await page.click('[data-testid="settings-btn"]');
+    // Move aim over the oil zone so 3D Inferno AoE ring previews over Oil
+    const oilPos = await page.evaluate(() => window.__GRIMCAST_DEBUG__.getGroundScreenPos(0.0, 0.52));
+    await page.mouse.move(oilPos.x, oilPos.y);
     await page.waitForTimeout(180);
-    const settingsSnap = await page.evaluate(() => window.__GRIMCAST_DEBUG__.getSnapshot());
-    if (!settingsSnap.paused || settingsSnap.overlay !== 'settings') {
-      throw new Error(`Settings modal did not pause battle: ${JSON.stringify(settingsSnap)}`);
-    }
-    await page.screenshot({ path: resolve(OUT_DIR, '02-stage-b-settings.png') });
+    await page.screenshot({ path: resolve(OUT_DIR, '01-stage-c-fusion-and-oil.png') });
 
-    // Toggle Basic Bolt ON + Overshield mode -> Apply & Restart
-    await page.click('.seg-group[data-group="startShieldMode"] button[data-val="overshield_allowed"]');
-    await page.click('.seg-group[data-group="basicBoltEnabled"] button[data-val="true"]');
-    await page.click('[data-testid="apply-settings-btn"]');
+    // Cast fused Inferno onto oil -> triggers BOTH fusion AND oil_ignition!
+    await page.mouse.click(oilPos.x, oilPos.y);
+    await page.waitForFunction(
+      () => {
+        const combos = window.__GRIMCAST_DEBUG__.getSnapshot().discoveredCombos;
+        return combos.includes('fireball_fusion') && combos.includes('oil_ignition');
+      },
+      null,
+      { timeout: 5000 },
+    );
+
+    // 2) Clear Room 1 -> Reward Modal (with Duplicate Owned option)
+    await page.evaluate(() => window.__GRIMCAST_DEBUG__.forceClearCurrentRoom());
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'reward',
+      null,
+      { timeout: 5000 },
+    );
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: resolve(OUT_DIR, '02-stage-c-reward.png') });
+
+    // Pick duplicate owned reward -> Branching Route Select screen
+    await page.click('[data-testid="reward-rew-3"]');
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'route',
+      null,
+      { timeout: 5000 },
+    );
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: resolve(OUT_DIR, '03-stage-c-route.png') });
+
+    // 3) Enter Shop -> buy card & leave -> jump to Boss Room
+    await page.click('[data-testid="route-shop_2b"]');
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'shop',
+      null,
+      { timeout: 5000 },
+    );
+    await page.click('[data-testid="leave-shop-btn"]');
+
+    await page.evaluate(() => window.__GRIMCAST_DEBUG__.jumpToBoss());
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().isBossRoom === true,
+      null,
+      { timeout: 5000 },
+    );
     await page.waitForTimeout(250);
-
-    const afterApply = await page.evaluate(() => window.__GRIMCAST_DEBUG__.getSnapshot());
-    if (!afterApply.basicBoltEnabled || afterApply.config.startShieldMode !== 'overshield_allowed') {
-      throw new Error(`BalanceConfig apply failed: ${JSON.stringify(afterApply.config)}`);
-    }
-
-    // Select a card + show enemy telegraph with Basic Bolt button visible -> screenshot 3
-    await page.evaluate(() => window.__GRIMCAST_DEBUG__.forceEnemyWindup(1, 0.85));
-    await page.click('[data-testid="card-slot-2"]');
-    await page.waitForTimeout(160);
-    await page.screenshot({ path: resolve(OUT_DIR, '03-stage-b-bolt-and-telegraph.png') });
+    await page.screenshot({ path: resolve(OUT_DIR, '04-stage-c-boss.png') });
 
     if (errors.length > 0) {
       throw new Error(`Browser errors encountered:\n${errors.join('\n')}`);
     }
 
+    const finalSnap = await page.evaluate(() => window.__GRIMCAST_DEBUG__.getSnapshot());
     console.log(
       JSON.stringify(
         {
           status: 'PASS',
           viewport: '844x390 (iPhone landscape @2x)',
           renderInfo,
-          enemy1HpBefore,
-          enemy1HpAfterCast: afterCast.enemy1Hp,
-          discardCooldownActive: afterDiscard.discardCooldownSec > 0,
-          basicBoltEnabledAfterToggle: afterApply.basicBoltEnabled,
+          discoveredCombos: finalSnap.discoveredCombos,
+          deckSizeAfterReward: finalSnap.deckDefinitionIds.length,
+          bossRoomActive: finalSnap.isBossRoom,
           screenshotsDir: OUT_DIR,
           errors,
         },

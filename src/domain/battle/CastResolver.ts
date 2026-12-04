@@ -8,7 +8,12 @@ import type { EnemyEntity } from '../enemies/EnemyStateMachine.ts';
 import { isTargetCompatible } from '../selection/SelectionStateMachine.ts';
 
 export type CastValidationResult =
-  | { readonly ok: true; readonly definition: CardDefinition; readonly manaCost: number }
+  | {
+      readonly ok: true;
+      readonly definition: CardDefinition;
+      readonly manaCost: number;
+      readonly isFusion: boolean;
+    }
   | { readonly ok: false; readonly reason: CastFailReason };
 
 export interface CastValidationContext {
@@ -20,9 +25,8 @@ export interface CastValidationContext {
 }
 
 /**
- * Atomically validates a CastCommand before any mana or card is consumed.
- * Guarantees dead targets never auto-retarget, duplicate IDs are rejected,
- * and room-cleared state cannot accept casts.
+ * Atomically validates single-card casts AND non-adjacent 2-card fusions
+ * (e.g. Fireball + Fireball -> Inferno) before any mana or card is consumed.
  */
 export function validateCastCommand(
   command: CastCommand,
@@ -37,13 +41,11 @@ export function validateCastCommand(
     return { ok: false, reason: 'card_not_in_hand' };
   }
 
-  // Check for duplicate instance IDs
   const uniqueIds = new Set(ids);
   if (uniqueIds.size !== ids.length) {
     return { ok: false, reason: 'duplicate_instance_id' };
   }
 
-  // Verify every instance exists in hand
   const instances = [];
   for (const id of ids) {
     const slotIdx = ctx.deck.findHandSlotIndex(id);
@@ -53,17 +55,31 @@ export function validateCastCommand(
     instances.push(ctx.deck.handSlots[slotIdx]!);
   }
 
-  // Stage B supports single card cast (Stage C extends 2-card fusion here)
-  if (instances.length > 1) {
+  let resolvedDef: CardDefinition | undefined;
+  let isFusion = false;
+
+  if (instances.length === 1) {
+    resolvedDef = ctx.catalog[instances[0].definitionId];
+  } else if (instances.length === 2) {
+    const [a, b] = instances;
+    if (a.definitionId !== b.definitionId) {
+      return { ok: false, reason: 'invalid_fusion_pair' };
+    }
+    const baseDef = ctx.catalog[a.definitionId];
+    if (!baseDef?.fusionResultId || !ctx.catalog[baseDef.fusionResultId]) {
+      return { ok: false, reason: 'invalid_fusion_pair' };
+    }
+    resolvedDef = ctx.catalog[baseDef.fusionResultId];
+    isFusion = true;
+  } else {
     return { ok: false, reason: 'invalid_fusion_pair' };
   }
 
-  const def = ctx.catalog[instances[0].definitionId];
-  if (!def) {
+  if (!resolvedDef) {
     return { ok: false, reason: 'card_not_in_hand' };
   }
 
-  if (!isTargetCompatible(def.targetType, command.target)) {
+  if (!isTargetCompatible(resolvedDef.targetType, command.target)) {
     return { ok: false, reason: 'invalid_or_dead_target' };
   }
 
@@ -75,13 +91,14 @@ export function validateCastCommand(
     }
   }
 
-  if (ctx.mana < def.manaCost) {
+  if (ctx.mana < resolvedDef.manaCost) {
     return { ok: false, reason: 'insufficient_mana' };
   }
 
   return {
     ok: true,
-    definition: def,
-    manaCost: def.manaCost,
+    definition: resolvedDef,
+    manaCost: resolvedDef.manaCost,
+    isFusion,
   };
 }

@@ -1,6 +1,14 @@
 import * as THREE from 'three';
-import type { BattleEvent } from '../../domain/battle/BattleState.ts';
-import { TICK_RATE, type EnemyEntity } from '../../domain/enemies/EnemyStateMachine.ts';
+import type {
+  BattleEvent,
+  EnemyProjectile,
+} from '../../domain/battle/BattleState.ts';
+import {
+  TICK_RATE,
+  type EnemyArchetype,
+  type EnemyEntity,
+} from '../../domain/enemies/EnemyStateMachine.ts';
+import type { FieldZone } from '../../domain/field/FieldEffectSystem.ts';
 import type { SelectionState } from '../../domain/selection/SelectionStateMachine.ts';
 import {
   logicalRadiusToWorldRadius,
@@ -10,6 +18,9 @@ import {
 import { BattleProjection } from './BattleProjection.ts';
 import {
   createBannerTexture,
+  createBossLichSpriteTexture,
+  createMageSpriteTexture,
+  createRangedTelegraphTexture,
   createRuneCircleTexture,
   createSkeletonSpriteTexture,
   createStoneFloorTexture,
@@ -20,6 +31,7 @@ import {
 
 interface EnemyVisual {
   readonly id: number;
+  readonly archetype: EnemyArchetype;
   readonly group: THREE.Group;
   readonly spriteMesh: THREE.Mesh;
   readonly spriteMat: THREE.MeshStandardMaterial;
@@ -29,7 +41,6 @@ interface EnemyVisual {
   readonly telegraphFillMesh: THREE.Mesh;
   readonly telegraphFillMat: THREE.MeshBasicMaterial;
   readonly telegraphIconMesh: THREE.Mesh;
-  readonly shadowMesh: THREE.Mesh;
 }
 
 interface ActiveProjectile {
@@ -61,6 +72,15 @@ export class DungeonScene {
 
   private readonly canvas: HTMLCanvasElement;
   private readonly enemyVisuals = new Map<number, EnemyVisual>();
+  private readonly fieldZoneVisuals = new Map<
+    number,
+    { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; kind: FieldZone['kind'] }
+  >();
+  private readonly enemyProjVisuals = new Map<
+    number,
+    { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }
+  >();
+
   private readonly torchLights: Array<{
     light: THREE.PointLight;
     flame: THREE.Mesh;
@@ -74,8 +94,11 @@ export class DungeonScene {
   private readonly oilRuneTex: THREE.CanvasTexture;
   private readonly windRuneTex: THREE.CanvasTexture;
   private readonly fireRuneTex: THREE.CanvasTexture;
-  private readonly telegraphTex: THREE.CanvasTexture;
+  private readonly meleeTelegraphTex: THREE.CanvasTexture;
+  private readonly rangedTelegraphTex: THREE.CanvasTexture;
   private readonly skeletonTex: THREE.CanvasTexture;
+  private readonly mageTex: THREE.CanvasTexture;
+  private readonly bossTex: THREE.CanvasTexture;
 
   private readonly activeProjectiles: ActiveProjectile[] = [];
   private readonly activeBursts: ActiveBurst[] = [];
@@ -106,16 +129,18 @@ export class DungeonScene {
     this.camera.position.copy(BASE_CAMERA_POS);
     this.camera.lookAt(BASE_CAMERA_LOOK);
 
-    this.oilRuneTex = createRuneCircleTexture('#ffb347');
+    this.oilRuneTex = createRuneCircleTexture('#d4a24c');
     this.windRuneTex = createRuneCircleTexture('#5eead4');
     this.fireRuneTex = createRuneCircleTexture('#ff5e2b');
-    this.telegraphTex = createTelegraphIconTexture();
+    this.meleeTelegraphTex = createTelegraphIconTexture();
+    this.rangedTelegraphTex = createRangedTelegraphTexture();
     this.skeletonTex = createSkeletonSpriteTexture();
+    this.mageTex = createMageSpriteTexture();
+    this.bossTex = createBossLichSpriteTexture();
 
     this.buildLighting();
     this.buildDungeonArchitecture();
 
-    // 3D Floor AoE preview indicator (ready for Stage C ground spells & splash preview)
     this.aoePreviewGroup = new THREE.Group();
     this.aoePreviewMat = new THREE.MeshBasicMaterial({
       map: this.oilRuneTex,
@@ -127,7 +152,7 @@ export class DungeonScene {
     previewGeo.rotateX(-Math.PI / 2);
     this.aoePreviewMesh = new THREE.Mesh(previewGeo, this.aoePreviewMat);
     this.aoePreviewGroup.add(this.aoePreviewMesh);
-    this.aoePreviewGroup.position.y = 0.03;
+    this.aoePreviewGroup.position.y = 0.032;
     this.aoePreviewGroup.visible = false;
     this.scene.add(this.aoePreviewGroup);
 
@@ -135,8 +160,7 @@ export class DungeonScene {
   }
 
   private buildLighting(): void {
-    const hemi = new THREE.HemisphereLight(0x6d8fd1, 0x1c172b, 1.35);
-    this.scene.add(hemi);
+    this.scene.add(new THREE.HemisphereLight(0x6d8fd1, 0x1c172b, 1.35));
 
     const backKey = new THREE.DirectionalLight(0x88aaff, 1.2);
     backKey.position.set(0, 7, -14);
@@ -156,32 +180,33 @@ export class DungeonScene {
 
     const floorGeo = new THREE.PlaneGeometry(14, 22);
     floorGeo.rotateX(-Math.PI / 2);
-    const floorMat = new THREE.MeshStandardMaterial({
-      map: floorTex,
-      roughness: 0.88,
-      metalness: 0.08,
-    });
-    const floor = new THREE.Mesh(floorGeo, floorMat);
+    const floor = new THREE.Mesh(
+      floorGeo,
+      new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.88, metalness: 0.08 }),
+    );
     floor.position.set(0, 0, -9);
     this.scene.add(floor);
 
-    // Subtle melee warning line at d=0.14 (where skeletons begin attack windup)
     const meleeWorld = logicalToWorld({ x: 0, d: 0.14 }, this.projection.config);
-    const meleeLineMat = new THREE.MeshBasicMaterial({
-      color: 0xe05d36,
-      transparent: true,
-      opacity: 0.32,
-      depthWrite: false,
-    });
-    const meleeLine = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 0.07), meleeLineMat);
+    const meleeLine = new THREE.Mesh(
+      new THREE.PlaneGeometry(8.6, 0.07),
+      new THREE.MeshBasicMaterial({
+        color: 0xe05d36,
+        transparent: true,
+        opacity: 0.32,
+        depthWrite: false,
+      }),
+    );
     meleeLine.rotation.x = -Math.PI / 2;
     meleeLine.position.set(0, 0.015, meleeWorld.worldZ);
     this.scene.add(meleeLine);
 
     const ceilGeo = new THREE.PlaneGeometry(14, 22);
     ceilGeo.rotateX(Math.PI / 2);
-    const ceilMat = new THREE.MeshStandardMaterial({ color: 0x101626, roughness: 0.95 });
-    const ceil = new THREE.Mesh(ceilGeo, ceilMat);
+    const ceil = new THREE.Mesh(
+      ceilGeo,
+      new THREE.MeshStandardMaterial({ color: 0x101626, roughness: 0.95 }),
+    );
     ceil.position.set(0, 6.2, -9);
     this.scene.add(ceil);
 
@@ -284,8 +309,9 @@ export class DungeonScene {
     for (const enemy of enemies) {
       activeIds.add(enemy.id);
       let visual = this.enemyVisuals.get(enemy.id);
-      if (!visual) {
-        visual = this.createEnemyVisual(enemy.id);
+      if (!visual || visual.archetype !== enemy.archetype) {
+        if (visual) this.scene.remove(visual.group);
+        visual = this.createEnemyVisual(enemy.id, enemy.archetype);
         this.enemyVisuals.set(enemy.id, visual);
         this.scene.add(visual.group);
       }
@@ -293,15 +319,16 @@ export class DungeonScene {
       visual.group.visible = enemy.alive;
       if (!enemy.alive) continue;
 
+      const scaleMult = enemy.archetype === 'boss' ? 1.42 : 1.0;
       const world = logicalToWorld({ x: enemy.x, d: enemy.d }, this.projection.config);
-      const bobSpeed = enemy.phase === 'approaching' ? 6.0 : 2.5;
-      const bobAmp = enemy.phase === 'approaching' ? 0.06 : 0.02;
+      const bobSpeed = enemy.phase === 'approaching' ? 6.0 : 2.6;
+      const bobAmp = enemy.beingPulled ? 0.1 : enemy.phase === 'approaching' ? 0.06 : 0.025;
       const bob = Math.abs(Math.sin(this.elapsedSec * bobSpeed + enemy.id * 1.3)) * bobAmp;
 
       visual.group.position.set(world.worldX, 0, world.worldZ);
-      visual.spriteMesh.position.y = this.projection.config.enemyBaseHeightWorld * 0.5 + bob;
+      visual.spriteMesh.position.y =
+        this.projection.config.enemyBaseHeightWorld * scaleMult * 0.5 + bob;
 
-      // Subtle anticipation scale swell as windup approaches strike
       if (enemy.phase === 'winding_up') {
         const ratio = Math.min(1, enemy.windupProgressTicks / Math.max(1, enemy.windupDurationTicks));
         const swell = 1 + ratio * 0.12;
@@ -316,7 +343,6 @@ export class DungeonScene {
         this.camera.position.z,
       );
 
-      // Tint: hit flash > slow frost > urgent windup > normal
       if (enemy.hitFlashTicks > 0) {
         visual.spriteMat.emissive.setHex(0xffb347);
         visual.spriteMat.emissiveIntensity = 0.9;
@@ -326,8 +352,8 @@ export class DungeonScene {
         visual.spriteMat.emissiveIntensity = 0.45;
         visual.spriteMat.color.setHex(0xb8e4ff);
       } else if (enemy.phase === 'winding_up') {
-        visual.spriteMat.emissive.setHex(0x7c1d24);
-        visual.spriteMat.emissiveIntensity = 0.25;
+        visual.spriteMat.emissive.setHex(enemy.archetype === 'skeleton' ? 0x7c1d24 : 0x1e3a8a);
+        visual.spriteMat.emissiveIntensity = 0.3;
         visual.spriteMat.color.setHex(0xffffff);
       } else {
         visual.spriteMat.emissive.setHex(0x000000);
@@ -335,7 +361,6 @@ export class DungeonScene {
         visual.spriteMat.color.setHex(0xffffff);
       }
 
-      // Target halo only when single_enemy card is selected
       const isTargeted = isSingleTargetMode && hoverEnemyId === enemy.id;
       visual.haloMesh.visible = isSingleTargetMode;
       const haloMat = visual.haloMesh.material as THREE.MeshBasicMaterial;
@@ -350,12 +375,10 @@ export class DungeonScene {
         visual.haloMesh.scale.set(0.92, 0.92, 1);
       }
 
-      // HP bar
       const hpRatio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
       visual.hpFillMesh.scale.x = Math.max(0.01, hpRatio);
-      visual.hpFillMesh.position.x = -(1 - hpRatio) * 0.42;
+      visual.hpFillMesh.position.x = -(1 - hpRatio) * (enemy.archetype === 'boss' ? 0.68 : 0.42);
 
-      // Overhead Attack Telegraph ([!] icon + filling yellow->crimson windup bar)
       const showTelegraph = enemy.phase === 'winding_up';
       visual.telegraphGroup.visible = showTelegraph;
       if (showTelegraph) {
@@ -365,13 +388,16 @@ export class DungeonScene {
         );
         visual.telegraphFillMesh.scale.x = progress;
         visual.telegraphFillMesh.position.x = -(1 - progress) * 0.42;
-        visual.telegraphFillMat.color.setHex(progress > 0.72 ? 0xef4444 : 0xfbbf24);
+        if (enemy.archetype === 'skeleton') {
+          visual.telegraphFillMat.color.setHex(progress > 0.72 ? 0xef4444 : 0xfbbf24);
+        } else {
+          visual.telegraphFillMat.color.setHex(progress > 0.72 ? 0xc084fc : 0x38bdf8);
+        }
         const iconPulse = 1 + Math.sin(this.elapsedSec * 14) * 0.12;
         visual.telegraphIconMesh.scale.set(iconPulse, iconPulse, 1);
       }
     }
 
-    // Remove visuals from previous waves
     for (const [id, visual] of this.enemyVisuals.entries()) {
       if (!activeIds.has(id)) {
         this.scene.remove(visual.group);
@@ -380,15 +406,109 @@ export class DungeonScene {
     }
   }
 
-  private createEnemyVisual(id: number): EnemyVisual {
+  syncFieldZones(zones: readonly FieldZone[]): void {
+    const activeIds = new Set<number>();
+
+    for (const z of zones) {
+      activeIds.add(z.id);
+      let entry = this.fieldZoneVisuals.get(z.id);
+      if (!entry) {
+        const geo = new THREE.PlaneGeometry(2, 2);
+        geo.rotateX(-Math.PI / 2);
+        const mat = new THREE.MeshBasicMaterial({
+          map: this.getFieldZoneTexture(z.kind),
+          transparent: true,
+          opacity: 0.85,
+          depthWrite: false,
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        this.scene.add(mesh);
+        entry = { mesh, mat, kind: z.kind };
+        this.fieldZoneVisuals.set(z.id, entry);
+      }
+
+      if (entry.kind !== z.kind) {
+        entry.kind = z.kind;
+        entry.mat.map = this.getFieldZoneTexture(z.kind);
+        entry.mat.needsUpdate = true;
+      }
+
+      const world = logicalToWorld({ x: z.x, d: z.d }, this.projection.config);
+      const rWorld = logicalRadiusToWorldRadius(z.radius, this.projection.config);
+      entry.mesh.position.set(world.worldX, 0.024, world.worldZ);
+      entry.mesh.scale.set(rWorld, 1, rWorld);
+      entry.mesh.rotation.y =
+        z.kind === 'tornado'
+          ? this.elapsedSec * 3.8
+          : z.kind === 'fire'
+            ? this.elapsedSec * 0.9
+            : this.elapsedSec * 0.15;
+    }
+
+    for (const [id, entry] of this.fieldZoneVisuals.entries()) {
+      if (!activeIds.has(id)) {
+        this.scene.remove(entry.mesh);
+        entry.mesh.geometry.dispose();
+        entry.mat.dispose();
+        this.fieldZoneVisuals.delete(id);
+      }
+    }
+  }
+
+  syncEnemyProjectiles(projectiles: readonly EnemyProjectile[]): void {
+    const activeIds = new Set<number>();
+
+    for (const p of projectiles) {
+      activeIds.add(p.id);
+      let entry = this.enemyProjVisuals.get(p.id);
+      if (!entry) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), mat);
+        this.scene.add(mesh);
+        entry = { mesh, mat };
+        this.enemyProjVisuals.set(p.id, entry);
+      }
+
+      const world = logicalToWorld({ x: p.x, d: p.d }, this.projection.config);
+      entry.mesh.position.set(world.worldX, 1.15, world.worldZ);
+      entry.mat.color.setHex(p.reflected ? 0xfde047 : 0x38bdf8);
+      const pulse = 1 + Math.sin(this.elapsedSec * 18) * 0.15;
+      entry.mesh.scale.set(pulse, pulse, pulse);
+    }
+
+    for (const [id, entry] of this.enemyProjVisuals.entries()) {
+      if (!activeIds.has(id)) {
+        this.scene.remove(entry.mesh);
+        entry.mesh.geometry.dispose();
+        entry.mat.dispose();
+        this.enemyProjVisuals.delete(id);
+      }
+    }
+  }
+
+  private getFieldZoneTexture(kind: FieldZone['kind']): THREE.CanvasTexture {
+    if (kind === 'fire') return this.fireRuneTex;
+    if (kind === 'tornado') return this.windRuneTex;
+    return this.oilRuneTex;
+  }
+
+  private createEnemyVisual(id: number, archetype: EnemyArchetype): EnemyVisual {
     const group = new THREE.Group();
-    const w = this.projection.config.enemyBaseWidthWorld;
-    const h = this.projection.config.enemyBaseHeightWorld;
+    const scaleMult = archetype === 'boss' ? 1.42 : 1.0;
+    const w = this.projection.config.enemyBaseWidthWorld * scaleMult;
+    const h = this.projection.config.enemyBaseHeightWorld * scaleMult;
+
+    const tex =
+      archetype === 'boss'
+        ? this.bossTex
+        : archetype === 'mage'
+          ? this.mageTex
+          : this.skeletonTex;
 
     const spriteMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
       new THREE.MeshStandardMaterial({
-        map: this.skeletonTex,
+        map: tex,
         alphaTest: 0.5,
         roughness: 0.78,
         metalness: 0.05,
@@ -413,7 +533,7 @@ export class DungeonScene {
     group.add(shadowMesh);
 
     const haloMesh = new THREE.Mesh(
-      new THREE.RingGeometry(0.42, 0.52, 24),
+      new THREE.RingGeometry(0.42 * scaleMult, 0.52 * scaleMult, 24),
       new THREE.MeshBasicMaterial({
         color: 0xffd452,
         transparent: true,
@@ -426,48 +546,45 @@ export class DungeonScene {
     haloMesh.visible = false;
     group.add(haloMesh);
 
-    // HP bar
+    const hpBarW = archetype === 'boss' ? 1.42 : 0.88;
     const hpBg = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.88, 0.1),
+      new THREE.PlaneGeometry(hpBarW, 0.11),
       new THREE.MeshBasicMaterial({ color: 0x11131d, depthWrite: false }),
     );
     hpBg.position.set(0, h + 0.18, 0.01);
     group.add(hpBg);
 
     const hpFillMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.84, 0.06),
-      new THREE.MeshBasicMaterial({ color: 0xd9383a, depthWrite: false }),
+      new THREE.PlaneGeometry(hpBarW - 0.04, 0.065),
+      new THREE.MeshBasicMaterial({
+        color: archetype === 'boss' ? 0xa855f7 : 0xd9383a,
+        depthWrite: false,
+      }),
     );
     hpFillMesh.position.set(0, h + 0.18, 0.02);
     group.add(hpFillMesh);
 
-    // Attack Telegraph Group (positioned directly above HP bar)
     const telegraphGroup = new THREE.Group();
-    telegraphGroup.position.set(0, h + 0.34, 0.03);
+    telegraphGroup.position.set(0, h + 0.35, 0.03);
     telegraphGroup.visible = false;
 
-    const tgBg = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.88, 0.09),
-      new THREE.MeshBasicMaterial({ color: 0x1f1116, depthWrite: false }),
+    telegraphGroup.add(
+      new THREE.Mesh(
+        new THREE.PlaneGeometry(0.88, 0.09),
+        new THREE.MeshBasicMaterial({ color: 0x1f1116, depthWrite: false }),
+      ),
     );
-    telegraphGroup.add(tgBg);
 
-    const telegraphFillMat = new THREE.MeshBasicMaterial({
-      color: 0xfbbf24,
-      depthWrite: false,
-    });
-    const telegraphFillMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.84, 0.055),
-      telegraphFillMat,
-    );
+    const telegraphFillMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, depthWrite: false });
+    const telegraphFillMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.055), telegraphFillMat);
     telegraphFillMesh.position.z = 0.01;
     telegraphGroup.add(telegraphFillMesh);
 
     const telegraphIconMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.36, 0.36),
+      new THREE.PlaneGeometry(0.38, 0.38),
       new THREE.MeshBasicMaterial({
-        map: this.telegraphTex,
-        alphaTest: 0.4,
+        map: archetype === 'skeleton' ? this.meleeTelegraphTex : this.rangedTelegraphTex,
+        alphaTest: 0.35,
         depthWrite: false,
       }),
     );
@@ -478,6 +595,7 @@ export class DungeonScene {
 
     return {
       id,
+      archetype,
       group,
       spriteMesh,
       spriteMat: spriteMesh.material as THREE.MeshStandardMaterial,
@@ -487,7 +605,6 @@ export class DungeonScene {
       telegraphFillMesh,
       telegraphFillMat,
       telegraphIconMesh,
-      shadowMesh,
     };
   }
 
@@ -499,7 +616,7 @@ export class DungeonScene {
       const targetPos: LogicalPos =
         selection.previewTarget?.kind === 'ground'
           ? { x: selection.previewTarget.x, d: selection.previewTarget.d }
-          : hoverLogical ?? { x: 0, d: 0.45 };
+          : hoverLogical ?? { x: 0, d: 0.55 };
 
       const world = logicalToWorld(targetPos, this.projection.config);
       const radiusWorld = logicalRadiusToWorldRadius(
@@ -508,9 +625,13 @@ export class DungeonScene {
       );
 
       this.aoePreviewMat.map =
-        selection.definition.theme === 'wind' ? this.windRuneTex : this.oilRuneTex;
+        selection.definition.theme === 'wind'
+          ? this.windRuneTex
+          : selection.definition.theme === 'fire'
+            ? this.fireRuneTex
+            : this.oilRuneTex;
       this.aoePreviewMat.needsUpdate = true;
-      this.aoePreviewGroup.position.set(world.worldX, 0.03, world.worldZ);
+      this.aoePreviewGroup.position.set(world.worldX, 0.032, world.worldZ);
       this.aoePreviewMesh.scale.set(radiusWorld, 1, radiusWorld);
       this.aoePreviewGroup.visible = true;
     } else {
@@ -521,37 +642,47 @@ export class DungeonScene {
   handleBattleEvent(evt: BattleEvent): void {
     if (evt.kind === 'cast_succeeded' && evt.resolvedPos && evt.travelTicks > 0) {
       const world = logicalToWorld(evt.resolvedPos, this.projection.config);
-      const color = evt.definition.theme === 'frost' ? 0x7dd3fc : 0xff7b29;
+      const color =
+        evt.definition.theme === 'frost'
+          ? 0x7dd3fc
+          : evt.definition.theme === 'wind'
+            ? 0x5eead4
+            : evt.definition.theme === 'oil'
+              ? 0xd4a24c
+              : 0xff6b24;
       const mat = new THREE.MeshBasicMaterial({ color });
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), mat);
+      const radius = evt.isFusion ? 0.28 : 0.16;
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 8, 8), mat);
       mesh.position.copy(CAST_ORIGIN_WORLD);
       this.scene.add(mesh);
       this.activeProjectiles.push({
         mesh,
         mat,
         startPos: CAST_ORIGIN_WORLD.clone(),
-        endPos: new THREE.Vector3(world.worldX, 1.05, world.worldZ),
+        endPos: new THREE.Vector3(world.worldX, 1.0, world.worldZ),
         elapsedSec: 0,
         durationSec: Math.max(0.08, evt.travelTicks / TICK_RATE),
       });
-    } else if (evt.kind === 'effect_hit') {
-      if (evt.pos) {
-        const world = logicalToWorld(evt.pos, this.projection.config);
-        const tex =
-          evt.effectKind === 'frost'
-            ? this.windRuneTex
-            : evt.effectKind === 'basic_bolt'
-              ? this.oilRuneTex
-              : this.fireRuneTex;
-        this.spawnBurst(world.worldX, 1.0, world.worldZ + 0.14, tex, evt.effectKind === 'fireball' ? 1.6 : 1.1);
-        this.trauma = Math.min(1.0, this.trauma + (evt.effectKind === 'fireball' ? 0.28 : 0.16));
-      } else if (evt.effectKind === 'shield_charge') {
-        this.trauma = Math.min(1.0, this.trauma + 0.12);
-      }
+    } else if (evt.kind === 'effect_hit' && evt.pos) {
+      const world = logicalToWorld(evt.pos, this.projection.config);
+      const tex =
+        evt.effectKind === 'frost' || evt.effectKind === 'tornado'
+          ? this.windRuneTex
+          : evt.effectKind === 'oil'
+            ? this.oilRuneTex
+            : this.fireRuneTex;
+      const size = evt.effectKind === 'inferno' ? 3.2 : evt.effectKind === 'fireball' ? 1.6 : 1.1;
+      this.spawnBurst(world.worldX, 0.95, world.worldZ + 0.14, tex, size);
+      this.trauma = Math.min(
+        1.0,
+        this.trauma + (evt.effectKind === 'inferno' ? 0.55 : evt.effectKind === 'fireball' ? 0.28 : 0.16),
+      );
+    } else if (evt.kind === 'combo_triggered') {
+      this.trauma = Math.min(1.0, this.trauma + 0.35);
     } else if (evt.kind === 'enemy_died') {
       const world = logicalToWorld(evt.pos, this.projection.config);
       this.spawnBurst(world.worldX, 1.05, world.worldZ, this.fireRuneTex, 1.85);
-      this.trauma = Math.min(1.0, this.trauma + 0.34);
+      this.trauma = Math.min(1.0, this.trauma + 0.32);
     } else if (evt.kind === 'enemy_struck_player') {
       this.trauma = Math.min(1.0, this.trauma + (evt.hpLost > 0 ? 0.58 : 0.32));
     }
@@ -574,12 +705,7 @@ export class DungeonScene {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
     mesh.position.set(x, y, z);
     this.scene.add(mesh);
-    this.activeBursts.push({
-      mesh,
-      mat,
-      remainingSec: 0.32,
-      totalSec: 0.32,
-    });
+    this.activeBursts.push({ mesh, mat, remainingSec: 0.34, totalSec: 0.34 });
   }
 
   render(dt: number): void {
@@ -602,7 +728,6 @@ export class DungeonScene {
       this.aoePreviewMesh.rotation.y = this.elapsedSec * 0.65;
     }
 
-    // Update 3D flying spell projectiles
     for (let i = this.activeProjectiles.length - 1; i >= 0; i--) {
       const p = this.activeProjectiles[i];
       p.elapsedSec += dt;
@@ -617,7 +742,6 @@ export class DungeonScene {
       }
     }
 
-    // Update impact bursts
     for (let i = this.activeBursts.length - 1; i >= 0; i--) {
       const b = this.activeBursts[i];
       b.remainingSec -= dt;
@@ -633,7 +757,6 @@ export class DungeonScene {
       }
     }
 
-    // Trauma-based micro camera shake (decays in real time, snaps cleanly to rest)
     if (this.trauma > 0) {
       this.trauma = Math.max(0, this.trauma - dt * 1.9);
       const shake = this.trauma * this.trauma;
