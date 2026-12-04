@@ -211,6 +211,21 @@ async function main() {
       { timeout: 5000 },
     );
     await page.click('[data-testid="leave-shop-btn"]');
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'route',
+      null,
+      { timeout: 5000 },
+    );
+
+    // 3b) Enter Elite Room (elite_3a) -> verify Shieldbearer renders in 3D dungeon
+    await page.click('[data-testid="route-elite_3a"]');
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().isEliteRoom === true,
+      null,
+      { timeout: 5000 },
+    );
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: resolve(OUT_DIR, '03c-stage-d3-elite-shieldbearer.png') });
 
     await page.evaluate(() => window.__GRIMCAST_DEBUG__.jumpToBoss());
     await page.waitForFunction(

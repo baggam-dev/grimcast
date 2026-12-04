@@ -82,6 +82,28 @@ const REFLECT_BARRIER_DEF: CardDefinition = Object.freeze({
   theme: 'shield',
 });
 
+const FOCUS_DEF: CardDefinition = Object.freeze({
+  id: 'focus',
+  nameKo: '집중',
+  manaCost: 2,
+  targetType: 'self',
+  areaRadius: 0,
+  effects: Object.freeze([Object.freeze({ kind: 'mana_focus', value: 0.65, durationSec: 8.0 })]),
+  shortDescKo: '8초 마나재생 +0.65/s (중첩1)',
+  theme: 'arcane',
+});
+
+const METEOR_DEF: CardDefinition = Object.freeze({
+  id: 'meteor',
+  nameKo: '메테오',
+  manaCost: 6,
+  targetType: 'ground_area',
+  areaRadius: 0.48,
+  effects: Object.freeze([Object.freeze({ kind: 'meteor', value: 52, durationSec: 1.2 })]),
+  shortDescKo: '1.2초 지연 광역 52 + 점화',
+  theme: 'fire',
+});
+
 export const STAGE_B_CARD_CATALOG: Readonly<Record<string, CardDefinition>> = Object.freeze({
   fireball: FIREBALL_DEF,
   inferno: INFERNO_DEF,
@@ -90,6 +112,8 @@ export const STAGE_B_CARD_CATALOG: Readonly<Record<string, CardDefinition>> = Ob
   tornado: TORNADO_DEF,
   shield_charge: SHIELD_CHARGE_DEF,
   reflect_barrier: REFLECT_BARRIER_DEF,
+  focus: FOCUS_DEF,
+  meteor: METEOR_DEF,
 });
 
 export const REWARD_CARD_POOL: readonly string[] = [
@@ -99,6 +123,8 @@ export const REWARD_CARD_POOL: readonly string[] = [
   'tornado',
   'shield_charge',
   'reflect_barrier',
+  'focus',
+  'meteor',
 ];
 
 export function getStarterDeckDefinitionIds(preset: StarterDeckPreset): readonly string[] {

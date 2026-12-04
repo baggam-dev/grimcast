@@ -74,6 +74,7 @@ export interface BattleHudSnapshot {
   readonly roomNameKo: string;
   readonly currentNodeId: string;
   readonly isBossRoom: boolean;
+  readonly isEliteRoom: boolean;
   readonly waveNumber: number;
   readonly totalWaves: number;
   readonly roomStatus: RoomStatus;
@@ -85,6 +86,7 @@ export interface BattleHudSnapshot {
   readonly discardCount: number;
   readonly discardCooldownSec: number;
   readonly reflectWindowSec: number;
+  readonly focusBuffSec: number;
   readonly basicBoltEnabled: boolean;
   readonly basicBoltCooldownSec: number;
   readonly catalog: Readonly<Record<string, CardDefinition>>;
@@ -184,11 +186,12 @@ export class BattleController {
       shieldCap: this.battle.stats.shieldCap,
       mana: this.battle.mana,
       maxMana: this.config.maxMana,
-      manaRegenPerSec: this.battle.stats.manaRegenPerSec,
+      manaRegenPerSec: this.battle.getEffectiveManaRegenPerSec(),
       gold: this.run.gold,
       roomNameKo: node.nameKo,
       currentNodeId: node.id,
       isBossRoom: node.type === 'boss',
+      isEliteRoom: node.type === 'elite',
       waveNumber: this.battle.currentWaveIndex + 1,
       totalWaves: this.battle.waves.length,
       roomStatus: this.battle.roomStatus,
@@ -200,6 +203,7 @@ export class BattleController {
       discardCount: this.battle.deck.discardPile.length,
       discardCooldownSec: this.battle.discardCooldownTicks / TICK_RATE,
       reflectWindowSec: this.battle.reflectWindowTicks / TICK_RATE,
+      focusBuffSec: this.battle.focusBuffTicks / TICK_RATE,
       basicBoltEnabled: this.config.basicBoltEnabled,
       basicBoltCooldownSec: this.battle.basicBoltCooldownTicks / TICK_RATE,
       catalog: this.battle.catalog,
@@ -247,6 +251,7 @@ export class BattleController {
     const prevManaTenth = Math.floor(this.battle.mana * 10);
     const prevDiscardTenth = Math.ceil((this.battle.discardCooldownTicks / TICK_RATE) * 10);
     const prevReflectTenth = Math.ceil((this.battle.reflectWindowTicks / TICK_RATE) * 10);
+    const prevFocusTenth = Math.ceil((this.battle.focusBuffTicks / TICK_RATE) * 10);
 
     const { steps } = this.clock.advance(dtSec, () => {
       const events = this.battle.stepTick();
@@ -260,7 +265,8 @@ export class BattleController {
       steps > 0 &&
       (Math.floor(this.battle.mana * 10) !== prevManaTenth ||
         Math.ceil((this.battle.discardCooldownTicks / TICK_RATE) * 10) !== prevDiscardTenth ||
-        Math.ceil((this.battle.reflectWindowTicks / TICK_RATE) * 10) !== prevReflectTenth)
+        Math.ceil((this.battle.reflectWindowTicks / TICK_RATE) * 10) !== prevReflectTenth ||
+        Math.ceil((this.battle.focusBuffTicks / TICK_RATE) * 10) !== prevFocusTenth)
     ) {
       dirty = true;
     }

@@ -45,6 +45,8 @@ function getCardSvg(theme: CardDefinition['theme']): string {
       return `<svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M4 7h14a2 2 0 1 0-2-2M3 12h16a2 2 0 1 1-2 2M6 17h9" stroke="#5eead4" stroke-width="2" stroke-linecap="round"/></svg>`;
     case 'shield':
       return `<svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3Z" fill="#2563eb" stroke="#93c5fd" stroke-width="1.6"/><path d="M12 7v8M8 11h8" stroke="#e0f2fe" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+    case 'arcane':
+      return `<svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M12 2 15 9l7 3-7 3-3 7-3-7-7-3 7-3 3-7Z" fill="#a855f7" stroke="#fde047" stroke-width="1.4"/></svg>`;
   }
 }
 
@@ -597,12 +599,22 @@ export class BattleHud {
 
     this.roomBannerEl.textContent = snap.isBossRoom
       ? `👑 보스전 · ${snap.roomNameKo}`
-      : `${snap.roomNameKo} · WAVE ${snap.waveNumber} / ${snap.totalWaves}`;
+      : snap.isEliteRoom
+        ? `🔥 정예 · ${snap.roomNameKo} · WAVE ${snap.waveNumber} / ${snap.totalWaves}`
+        : `${snap.roomNameKo} · WAVE ${snap.waveNumber} / ${snap.totalWaves}`;
     this.promptEl.textContent = snap.statusMessage;
 
-    this.reflectBannerEl.classList.toggle('visible', snap.reflectWindowSec > 0);
-    if (snap.reflectWindowSec > 0) {
-      this.reflectBannerEl.textContent = `🛡 반사 장막 활성 (${snap.reflectWindowSec.toFixed(1)}s)`;
+    const showBuffBanner = snap.reflectWindowSec > 0 || snap.focusBuffSec > 0;
+    this.reflectBannerEl.classList.toggle('visible', showBuffBanner);
+    if (showBuffBanner) {
+      const parts: string[] = [];
+      if (snap.reflectWindowSec > 0) {
+        parts.push(`🛡 반사 장막 (${snap.reflectWindowSec.toFixed(1)}s)`);
+      }
+      if (snap.focusBuffSec > 0) {
+        parts.push(`✨ 집중 +0.65/s (${snap.focusBuffSec.toFixed(1)}s)`);
+      }
+      this.reflectBannerEl.textContent = parts.join('  ·  ');
     }
 
     const wholeMana = Math.floor(snap.mana);
@@ -737,18 +749,20 @@ export class BattleHud {
         const isAvailable = snap.availableNextNodeIds.includes(node.id);
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `route-node ${isCurrent ? 'current' : ''} ${isCleared ? 'cleared' : ''} ${isAvailable ? 'available' : ''}`;
+        btn.className = `route-node type-${node.type} ${isCurrent ? 'current' : ''} ${isCleared ? 'cleared' : ''} ${isAvailable ? 'available' : ''}`;
         btn.disabled = !isAvailable;
         btn.dataset.hudInteractive = 'true';
         btn.dataset.testid = `route-${node.id}`;
         const icon =
           node.type === 'boss'
             ? '👑'
-            : node.type === 'shop'
-              ? '🪙'
-              : node.type === 'rest'
-                ? '🔥'
-                : '⚔️';
+            : node.type === 'elite'
+              ? '💀'
+              : node.type === 'shop'
+                ? '🪙'
+                : node.type === 'rest'
+                  ? '🔥'
+                  : '⚔️';
         btn.innerHTML = `
           <span class="route-title">${icon} ${node.nameKo}</span>
           <span class="route-sub">${node.riskLabelKo}</span>

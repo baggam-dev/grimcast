@@ -1,7 +1,14 @@
 export type TargetType = 'single_enemy' | 'ground_area' | 'enemy_or_ground' | 'self';
 
 export interface EffectSpec {
-  readonly kind: 'damage' | 'slow' | 'oil_field' | 'tornado_pull' | 'shield_restore';
+  readonly kind:
+    | 'damage'
+    | 'slow'
+    | 'oil_field'
+    | 'tornado_pull'
+    | 'shield_restore'
+    | 'mana_focus'
+    | 'meteor';
   readonly value: number;
   readonly durationSec?: number;
 }
@@ -15,7 +22,7 @@ export interface CardDefinition {
   readonly fusionResultId?: string;
   readonly effects: readonly EffectSpec[];
   readonly shortDescKo: string;
-  readonly theme: 'fire' | 'frost' | 'oil' | 'wind' | 'shield';
+  readonly theme: 'fire' | 'frost' | 'oil' | 'wind' | 'shield' | 'arcane';
 }
 
 export interface CardInstance {

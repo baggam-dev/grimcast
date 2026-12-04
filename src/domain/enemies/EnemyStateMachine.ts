@@ -1,13 +1,14 @@
 import type { PickableEnemy } from '../spatial/BattleProjectionMath.ts';
 
 export type EnemyPhase = 'approaching' | 'winding_up' | 'recovering' | 'dead';
-export type EnemyArchetype = 'skeleton' | 'mage' | 'boss';
+export type EnemyArchetype = 'skeleton' | 'shieldbearer' | 'mage' | 'boss';
 
 export interface EnemyEntity extends PickableEnemy {
   readonly id: number;
   readonly nameKo: string;
   readonly archetype: EnemyArchetype;
   readonly moveImmune: boolean;
+  readonly frontGuard: boolean;
   x: number;
   d: number;
   hp: number;
@@ -125,9 +126,27 @@ export const STAGE_C_ROOM_WAVES: Readonly<Record<string, readonly WaveDefinition
     {
       waveNumber: 2,
       enemies: [
-        { nameKo: '해골 돌격병 A', archetype: 'skeleton', x: -0.36, d: 0.72, maxHp: 40, attackDamage: 12, moveSpeedPerSec: 0.135, windupSec: 2.3 },
-        { nameKo: '해골 돌격병 B', archetype: 'skeleton', x: 0.36, d: 0.78, maxHp: 40, attackDamage: 12, moveSpeedPerSec: 0.135, windupSec: 2.5 },
-        { nameKo: '심연 마법사', archetype: 'mage', x: 0.0, d: 0.96, maxHp: 36, attackDamage: 14, moveSpeedPerSec: 0.09, windupSec: 2.6 },
+        { nameKo: '철벽 방패병', archetype: 'shieldbearer', x: 0.0, d: 0.72, maxHp: 68, attackDamage: 14, moveSpeedPerSec: 0.095, windupSec: 2.8 },
+        { nameKo: '해골 돌격병', archetype: 'skeleton', x: -0.42, d: 0.80, maxHp: 38, attackDamage: 12, moveSpeedPerSec: 0.135, windupSec: 2.4 },
+        { nameKo: '심연 마법사', archetype: 'mage', x: 0.32, d: 0.96, maxHp: 36, attackDamage: 14, moveSpeedPerSec: 0.09, windupSec: 2.6 },
+      ],
+    },
+  ],
+  elite_3a: [
+    {
+      waveNumber: 1,
+      enemies: [
+        { nameKo: '정예 철벽 방패병', archetype: 'shieldbearer', x: -0.18, d: 0.70, maxHp: 76, attackDamage: 15, moveSpeedPerSec: 0.095, windupSec: 2.7 },
+        { nameKo: '정예 해골 돌격병', archetype: 'skeleton', x: 0.42, d: 0.78, maxHp: 44, attackDamage: 13, moveSpeedPerSec: 0.135, windupSec: 2.4 },
+        { nameKo: '정예 심연 마법사', archetype: 'mage', x: -0.20, d: 0.94, maxHp: 38, attackDamage: 14, moveSpeedPerSec: 0.09, windupSec: 2.7 },
+      ],
+    },
+    {
+      waveNumber: 2,
+      enemies: [
+        { nameKo: '철벽 수호병 A', archetype: 'shieldbearer', x: -0.32, d: 0.70, maxHp: 74, attackDamage: 15, moveSpeedPerSec: 0.095, windupSec: 2.7 },
+        { nameKo: '철벽 수호병 B', archetype: 'shieldbearer', x: 0.32, d: 0.76, maxHp: 74, attackDamage: 15, moveSpeedPerSec: 0.095, windupSec: 2.9 },
+        { nameKo: '정예 심연 마법사', archetype: 'mage', x: 0.0, d: 0.96, maxHp: 40, attackDamage: 15, moveSpeedPerSec: 0.09, windupSec: 2.6 },
       ],
     },
   ],
@@ -146,12 +165,19 @@ export const STAGE_C_ROOM_WAVES: Readonly<Record<string, readonly WaveDefinition
 export function createEnemyFromSpec(id: number, spec: WaveEnemySpawnSpec): EnemyEntity {
   const archetype: EnemyArchetype = spec.archetype ?? 'skeleton';
   const preferredRangeD =
-    archetype === 'boss' ? 0.76 : archetype === 'mage' ? 0.78 : 0.14;
+    archetype === 'boss'
+      ? 0.76
+      : archetype === 'mage'
+        ? 0.78
+        : archetype === 'shieldbearer'
+          ? 0.22
+          : 0.14;
   return {
     id,
     nameKo: spec.nameKo,
     archetype,
     moveImmune: archetype === 'boss',
+    frontGuard: archetype === 'shieldbearer',
     x: spec.x,
     d: spec.d,
     hp: spec.maxHp,
@@ -177,9 +203,12 @@ export function createEnemyFromSpec(id: number, spec: WaveEnemySpawnSpec): Enemy
 export function applyDamageToEnemy(
   enemy: EnemyEntity,
   amount: number,
-): { dealt: number; killed: boolean } {
-  if (!enemy.alive || amount <= 0) return { dealt: 0, killed: false };
-  const dealt = Math.min(enemy.hp, amount);
+  options?: { isDirectProjectile?: boolean },
+): { dealt: number; killed: boolean; guarded: boolean } {
+  if (!enemy.alive || amount <= 0) return { dealt: 0, killed: false, guarded: false };
+  const guarded = Boolean(enemy.frontGuard && options?.isDirectProjectile);
+  const effectiveAmount = guarded ? Math.max(1, Math.round(amount * 0.5)) : amount;
+  const dealt = Math.min(enemy.hp, effectiveAmount);
   enemy.hp -= dealt;
   enemy.hitFlashTicks = 7;
   if (enemy.hp <= 0) {
@@ -187,9 +216,9 @@ export function applyDamageToEnemy(
     enemy.alive = false;
     enemy.phase = 'dead';
     enemy.windupProgressTicks = 0;
-    return { dealt, killed: true };
+    return { dealt, killed: true, guarded };
   }
-  return { dealt, killed: false };
+  return { dealt, killed: false, guarded };
 }
 
 export function applySlowToEnemy(
@@ -211,7 +240,7 @@ export interface EnemyTickResult {
 
 /**
  * Advances one enemy by 1 deterministic 30Hz tick.
- * - Melee skeletons pause windup while pulled by tornado; if pulled out of melee range, resume approaching.
+ * - Melee enemies (skeleton, shieldbearer) pause windup while pulled by tornado; if pulled out of range, resume approaching.
  * - Ranged mages do NOT cancel casting while pulled (per WBS C-03) and fire reflectable projectiles.
  * - Boss is moveImmune and periodically summons minions while firing telegraphed reflectable bolts.
  */
@@ -244,9 +273,10 @@ export function stepEnemyStateMachine(
     extraSlowFactor,
   );
   const speedScale = Math.max(0.2, 1 - activeSlow);
+  const isMelee = enemy.archetype === 'skeleton' || enemy.archetype === 'shieldbearer';
 
   // If a melee enemy is actively pulled by a tornado, pause melee windup (do not reset)
-  if (enemy.archetype === 'skeleton' && enemy.beingPulled) {
+  if (isMelee && enemy.beingPulled) {
     if (enemy.d > enemy.preferredRangeD + 0.04) {
       enemy.phase = 'approaching';
     }
@@ -275,8 +305,8 @@ export function stepEnemyStateMachine(
   }
 
   if (enemy.phase === 'winding_up') {
-    // If melee skeleton got displaced out of range, return to approaching
-    if (enemy.archetype === 'skeleton' && enemy.d > enemy.preferredRangeD + 0.04) {
+    // If melee enemy got displaced out of range, return to approaching
+    if (isMelee && enemy.d > enemy.preferredRangeD + 0.04) {
       enemy.phase = 'approaching';
       return {
         struckPlayer: false,
@@ -288,7 +318,7 @@ export function stepEnemyStateMachine(
 
     enemy.windupProgressTicks += speedScale;
     if (enemy.windupProgressTicks >= enemy.windupDurationTicks) {
-      if (enemy.archetype === 'skeleton') {
+      if (isMelee) {
         if (currentTick - lastGlobalStrikeTick < MIN_STRIKE_STAGGER_TICKS) {
           enemy.windupProgressTicks = enemy.windupDurationTicks - 0.5;
           return {

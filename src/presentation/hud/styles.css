@@ -471,6 +471,9 @@ body {
 .spell-card.theme-shield {
   border-color: #5476d6;
 }
+.spell-card.theme-arcane {
+  border-color: #c084fc;
+}
 
 .spell-card.insufficient {
   opacity: 0.68;
@@ -904,6 +907,12 @@ body {
   color: #f0f9ff;
   cursor: pointer;
   box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+}
+
+.route-node.type-elite {
+  border-color: #f97316;
+  background: linear-gradient(180deg, #35171b 0%, #1d111b 100%);
+  color: #ffedd5;
 }
 
 .route-title {

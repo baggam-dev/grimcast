@@ -67,6 +67,8 @@ export interface ScheduledEffect {
     | 'tornado'
     | 'shield_charge'
     | 'reflect_barrier'
+    | 'focus'
+    | 'meteor'
     | 'basic_bolt';
   readonly resolveAtTick: number;
   readonly sourceCardInstanceIds: readonly number[];
@@ -184,6 +186,9 @@ const WAVE_BREATHER_TICKS = 36; // 1.2s between waves
 const BASIC_BOLT_COOLDOWN_TICKS = 27; // 0.9s
 const BASIC_BOLT_DAMAGE = 4;
 const REFLECT_WINDOW_TICKS = 42; // 1.4s
+const FOCUS_DURATION_TICKS = 240; // 8.0s (max stack 1)
+export const FOCUS_MANA_REGEN_BONUS = 0.65;
+const METEOR_DELAY_TICKS = 36; // 1.2s delayed overhead AoE
 const REFLECTED_DAMAGE = 22;
 const ENEMY_PROJECTILE_SPEED_PER_TICK = 0.72 / TICK_RATE;
 const TORNADO_PULL_SPEED_PER_TICK = 0.85 / TICK_RATE;
@@ -207,6 +212,7 @@ export class BattleState {
   public discardCooldownTicks = 0;
   public basicBoltCooldownTicks = 0;
   public reflectWindowTicks = 0;
+  public focusBuffTicks = 0;
   public waveBreatherTicks = 0;
 
   public readonly enemies: EnemyEntity[] = [];
@@ -265,6 +271,11 @@ export class BattleState {
     this.mana = this.config.startMana;
 
     this.spawnWave(0);
+  }
+
+  getEffectiveManaRegenPerSec(): number {
+    const bonus = this.focusBuffTicks > 0 ? FOCUS_MANA_REGEN_BONUS : 0;
+    return Number((this.stats.manaRegenPerSec + bonus).toFixed(2));
   }
 
   enqueueCommand(cmd: BattleCommand): void {
@@ -412,15 +423,17 @@ export class BattleState {
 
     const effectKind = this.mapDefinitionToEffectKind(def.id);
     const travelTicks =
-      effectKind === 'fireball'
-        ? 6
-        : effectKind === 'inferno'
-          ? 8
-          : effectKind === 'frost'
-            ? 3
-            : effectKind === 'oil' || effectKind === 'tornado'
+      effectKind === 'meteor'
+        ? METEOR_DELAY_TICKS
+        : effectKind === 'fireball'
+          ? 6
+          : effectKind === 'inferno'
+            ? 8
+            : effectKind === 'frost'
               ? 3
-              : 0;
+              : effectKind === 'oil' || effectKind === 'tornado'
+                ? 3
+                : 0;
 
     this.scheduledEffects.push({
       id: this.nextEffectId++,
@@ -465,6 +478,10 @@ export class BattleState {
         return 'shield_charge';
       case 'reflect_barrier':
         return 'reflect_barrier';
+      case 'focus':
+        return 'focus';
+      case 'meteor':
+        return 'meteor';
       default:
         return 'fireball';
     }
@@ -542,12 +559,13 @@ export class BattleState {
   private advanceResourcesAndTimers(): void {
     this.mana = Math.min(
       this.config.maxMana,
-      this.mana + this.stats.manaRegenPerSec / TICK_RATE,
+      this.mana + this.getEffectiveManaRegenPerSec() / TICK_RATE,
     );
 
     if (this.discardCooldownTicks > 0) this.discardCooldownTicks -= 1;
     if (this.basicBoltCooldownTicks > 0) this.basicBoltCooldownTicks -= 1;
     if (this.reflectWindowTicks > 0) this.reflectWindowTicks -= 1;
+    if (this.focusBuffTicks > 0) this.focusBuffTicks -= 1;
 
     for (const enemy of this.enemies) {
       if (enemy.slowRemainingTicks > 0) {
@@ -571,6 +589,53 @@ export class BattleState {
 
       for (const id of effect.sourceCardInstanceIds) {
         this.deck.moveLimboToDiscard(id);
+      }
+
+      if (effect.kind === 'focus') {
+        // Max stack 1: refreshes duration to 8.0s without stacking regen multiplier
+        this.focusBuffTicks = FOCUS_DURATION_TICKS;
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'focus',
+          enemyId: null,
+          pos: null,
+          damage: 0,
+          splashHits: 0,
+          shieldRestored: 0,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'meteor' && effect.fallbackPos) {
+        const radius = Math.max(0.28, 0.48 + radiusBonus);
+        const dmg = Math.max(1, 52 + sp);
+        let totalDamage = 0;
+        let hitCount = 0;
+        for (const enemy of this.enemies) {
+          if (!enemy.alive) continue;
+          if (logicalGroundDistance(effect.fallbackPos, { x: enemy.x, d: enemy.d }) <= radius) {
+            // Overhead AoE bypasses shieldbearer frontGuard
+            const res = applyDamageToEnemy(enemy, dmg, { isDirectProjectile: false });
+            totalDamage += res.dealt;
+            this.totalDamageDealt += res.dealt;
+            hitCount += 1;
+            if (res.killed) this.onEnemyKilled(enemy);
+          }
+        }
+        this.triggerOilIgnitionAt(effect.fallbackPos, radius);
+
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'meteor',
+          enemyId: null,
+          pos: effect.fallbackPos,
+          damage: totalDamage,
+          splashHits: hitCount,
+          shieldRestored: 0,
+        });
+        continue;
       }
 
       if (effect.kind === 'shield_charge') {
@@ -650,7 +715,7 @@ export class BattleState {
         for (const enemy of this.enemies) {
           if (!enemy.alive) continue;
           if (logicalGroundDistance(effect.fallbackPos, { x: enemy.x, d: enemy.d }) <= radius) {
-            const res = applyDamageToEnemy(enemy, dmg);
+            const res = applyDamageToEnemy(enemy, dmg, { isDirectProjectile: false });
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             hitCount += 1;
@@ -685,7 +750,9 @@ export class BattleState {
         if (effect.kind === 'fireball') {
           const radius = Math.max(0.16, 0.24 + radiusBonus);
           if (primary && primary.alive) {
-            const res = applyDamageToEnemy(primary, Math.max(1, 18 + sp));
+            const res = applyDamageToEnemy(primary, Math.max(1, 18 + sp), {
+              isDirectProjectile: true,
+            });
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             if (res.killed) this.onEnemyKilled(primary);
@@ -694,7 +761,9 @@ export class BattleState {
             for (const other of this.enemies) {
               if (!other.alive || other.id === targetId) continue;
               if (logicalGroundDistance(impactPos, { x: other.x, d: other.d }) <= radius) {
-                const res = applyDamageToEnemy(other, Math.max(1, 7 + splashSp));
+                const res = applyDamageToEnemy(other, Math.max(1, 7 + splashSp), {
+                  isDirectProjectile: false,
+                });
                 totalDamage += res.dealt;
                 this.totalDamageDealt += res.dealt;
                 splashHits += 1;
@@ -705,7 +774,9 @@ export class BattleState {
           }
         } else if (effect.kind === 'frost') {
           if (primary && primary.alive) {
-            const res = applyDamageToEnemy(primary, Math.max(1, 10 + sp));
+            const res = applyDamageToEnemy(primary, Math.max(1, 10 + sp), {
+              isDirectProjectile: true,
+            });
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             if (res.killed) {
@@ -716,7 +787,9 @@ export class BattleState {
           }
         } else if (effect.kind === 'basic_bolt') {
           if (primary && primary.alive) {
-            const res = applyDamageToEnemy(primary, BASIC_BOLT_DAMAGE);
+            const res = applyDamageToEnemy(primary, BASIC_BOLT_DAMAGE, {
+              isDirectProjectile: true,
+            });
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             if (res.killed) this.onEnemyKilled(primary);
@@ -756,14 +829,18 @@ export class BattleState {
           const primary = inRange[0];
           if (primary) {
             primaryEnemyId = primary.id;
-            const res = applyDamageToEnemy(primary, Math.max(1, 18 + sp));
+            const res = applyDamageToEnemy(primary, Math.max(1, 18 + sp), {
+              isDirectProjectile: true,
+            });
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             if (res.killed) this.onEnemyKilled(primary);
           }
           for (let j = 1; j < inRange.length; j++) {
             const other = inRange[j];
-            const res = applyDamageToEnemy(other, Math.max(1, 7 + splashSp));
+            const res = applyDamageToEnemy(other, Math.max(1, 7 + splashSp), {
+              isDirectProjectile: false,
+            });
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             hitCount += 1;
@@ -776,7 +853,9 @@ export class BattleState {
             if (!enemy.alive) continue;
             if (logicalGroundDistance(impactPos, { x: enemy.x, d: enemy.d }) <= radius) {
               if (primaryEnemyId === null) primaryEnemyId = enemy.id;
-              const res = applyDamageToEnemy(enemy, Math.max(1, 10 + sp));
+              const res = applyDamageToEnemy(enemy, Math.max(1, 10 + sp), {
+                isDirectProjectile: true,
+              });
               totalDamage += res.dealt;
               this.totalDamageDealt += res.dealt;
               hitCount += 1;

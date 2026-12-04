@@ -203,6 +203,56 @@ export function createSkeletonSpriteTexture(): THREE.CanvasTexture {
   return finalizePixelTexture(canvas);
 }
 
+/**
+ * Heavy frontline Shieldbearer pixel sprite (32x40) holding a massive iron-and-gold tower shield.
+ */
+export function createShieldbearerSpriteTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(32, 40);
+  ctx.clearRect(0, 0, 32, 40);
+
+  const px = (x: number, y: number, w: number, h: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Armored helm + plume
+  px(12, 2, 8, 2, '#dc2626'); // red crest
+  px(10, 4, 12, 9, '#0b0e17'); // helm outline
+  px(11, 5, 10, 7, '#5a6882'); // steel helm
+  px(12, 6, 8, 2, '#8fa3c4'); // highlight
+  px(12, 8, 8, 2, '#141926'); // visor slit
+  px(13, 8, 2, 1, '#fbbf24'); // glowing left eye
+  px(17, 8, 2, 1, '#fbbf24'); // glowing right eye
+
+  // Broad armored shoulders & legs
+  px(6, 13, 20, 6, '#334155');
+  px(7, 14, 18, 4, '#64748b');
+  px(9, 28, 5, 10, '#334155');
+  px(18, 28, 5, 10, '#334155');
+  px(8, 36, 6, 3, '#1e293b');
+  px(18, 36, 6, 3, '#1e293b');
+
+  // Halberd spear tip behind right shoulder
+  px(25, 3, 2, 16, '#94a3b8');
+  px(24, 5, 4, 4, '#cbd5e1');
+
+  // Massive Front Tower Shield (covers center-left torso unmistakably)
+  px(4, 13, 19, 21, '#070a12'); // dark outline
+  px(5, 14, 17, 19, '#3b4a66'); // iron plate body
+  px(6, 15, 15, 17, '#4f6282'); // inner steel
+  // Gold reinforced rim
+  px(5, 14, 17, 2, '#e5b95c');
+  px(5, 31, 17, 2, '#e5b95c');
+  px(5, 14, 2, 19, '#e5b95c');
+  px(20, 14, 2, 19, '#e5b95c');
+  // Glowing blue rune emblem on tower shield
+  px(12, 18, 3, 11, '#7dd3fc');
+  px(9, 22, 9, 3, '#7dd3fc');
+  px(13, 22, 1, 3, '#f0f9ff');
+
+  return finalizePixelTexture(canvas);
+}
+
 export function createTorchFlameTexture(): THREE.CanvasTexture {
   const { canvas, ctx } = createPixelCanvas(16, 24);
   ctx.clearRect(0, 0, 16, 24);

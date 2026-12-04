@@ -24,6 +24,7 @@ import {
   createMageSpriteTexture,
   createRangedTelegraphTexture,
   createRuneCircleTexture,
+  createShieldbearerSpriteTexture,
   createSkeletonSpriteTexture,
   createStoneFloorTexture,
   createStoneWallTexture,
@@ -103,6 +104,7 @@ export class DungeonScene {
   private readonly meleeTelegraphTex: THREE.CanvasTexture;
   private readonly rangedTelegraphTex: THREE.CanvasTexture;
   private readonly skeletonTex: THREE.CanvasTexture;
+  private readonly shieldbearerTex: THREE.CanvasTexture;
   private readonly mageTex: THREE.CanvasTexture;
   private readonly bossTex: THREE.CanvasTexture;
 
@@ -142,6 +144,7 @@ export class DungeonScene {
     this.meleeTelegraphTex = createTelegraphIconTexture();
     this.rangedTelegraphTex = createRangedTelegraphTexture();
     this.skeletonTex = createSkeletonSpriteTexture();
+    this.shieldbearerTex = createShieldbearerSpriteTexture();
     this.mageTex = createMageSpriteTexture();
     this.bossTex = createBossLichSpriteTexture();
 
@@ -540,7 +543,7 @@ export class DungeonScene {
 
   private createEnemyVisual(id: number, archetype: EnemyArchetype): EnemyVisual {
     const group = new THREE.Group();
-    const scaleMult = archetype === 'boss' ? 1.42 : 1.0;
+    const scaleMult = archetype === 'boss' ? 1.42 : archetype === 'shieldbearer' ? 1.14 : 1.0;
     const w = this.projection.config.enemyBaseWidthWorld * scaleMult;
     const h = this.projection.config.enemyBaseHeightWorld * scaleMult;
 
@@ -549,7 +552,9 @@ export class DungeonScene {
         ? this.bossTex
         : archetype === 'mage'
           ? this.mageTex
-          : this.skeletonTex;
+          : archetype === 'shieldbearer'
+            ? this.shieldbearerTex
+            : this.skeletonTex;
 
     const spriteMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
@@ -629,7 +634,10 @@ export class DungeonScene {
     const telegraphIconMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(0.38, 0.38),
       new THREE.MeshBasicMaterial({
-        map: archetype === 'skeleton' ? this.meleeTelegraphTex : this.rangedTelegraphTex,
+        map:
+          archetype === 'skeleton' || archetype === 'shieldbearer'
+            ? this.meleeTelegraphTex
+            : this.rangedTelegraphTex,
         alphaTest: 0.35,
         depthWrite: false,
       }),
@@ -709,8 +717,10 @@ export class DungeonScene {
   handleBattleEvent(evt: BattleEvent): void {
     if (evt.kind === 'cast_succeeded' && evt.resolvedPos && evt.travelTicks > 0) {
       const world = logicalToWorld(evt.resolvedPos, this.projection.config);
-      const color =
-        evt.definition.theme === 'frost'
+      const isMeteor = evt.definition.id === 'meteor';
+      const color = isMeteor
+        ? 0xff4500
+        : evt.definition.theme === 'frost'
           ? 0x7dd3fc
           : evt.definition.theme === 'wind'
             ? 0x5eead4
@@ -718,15 +728,18 @@ export class DungeonScene {
               ? 0xd4a24c
               : 0xff6b24;
       const mat = new THREE.MeshBasicMaterial({ color });
-      const radius = evt.isFusion ? 0.28 : 0.16;
+      const radius = isMeteor ? 0.44 : evt.isFusion ? 0.28 : 0.16;
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 8, 8), mat);
-      mesh.position.copy(CAST_ORIGIN_WORLD);
+      const startPos = isMeteor
+        ? new THREE.Vector3(world.worldX - 1.2, 6.2, world.worldZ - 0.6)
+        : CAST_ORIGIN_WORLD.clone();
+      mesh.position.copy(startPos);
       this.scene.add(mesh);
       this.activeProjectiles.push({
         mesh,
         mat,
-        startPos: CAST_ORIGIN_WORLD.clone(),
-        endPos: new THREE.Vector3(world.worldX, 1.0, world.worldZ),
+        startPos,
+        endPos: new THREE.Vector3(world.worldX, isMeteor ? 0.45 : 1.0, world.worldZ),
         elapsedSec: 0,
         durationSec: Math.max(0.08, evt.travelTicks / TICK_RATE),
       });
@@ -738,11 +751,25 @@ export class DungeonScene {
           : evt.effectKind === 'oil'
             ? this.oilRuneTex
             : this.fireRuneTex;
-      const size = evt.effectKind === 'inferno' ? 3.2 : evt.effectKind === 'fireball' ? 1.6 : 1.1;
+      const size =
+        evt.effectKind === 'meteor'
+          ? 4.0
+          : evt.effectKind === 'inferno'
+            ? 3.2
+            : evt.effectKind === 'fireball'
+              ? 1.6
+              : 1.1;
       this.spawnBurst(world.worldX, 0.95, world.worldZ + 0.14, tex, size);
       this.trauma = Math.min(
         1.0,
-        this.trauma + (evt.effectKind === 'inferno' ? 0.55 : evt.effectKind === 'fireball' ? 0.28 : 0.16),
+        this.trauma +
+          (evt.effectKind === 'meteor'
+            ? 0.72
+            : evt.effectKind === 'inferno'
+              ? 0.55
+              : evt.effectKind === 'fireball'
+                ? 0.28
+                : 0.16),
       );
     } else if (evt.kind === 'combo_triggered') {
       this.trauma = Math.min(1.0, this.trauma + 0.35);

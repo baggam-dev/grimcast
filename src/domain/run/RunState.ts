@@ -23,7 +23,7 @@ import {
 } from './BalanceConfig.ts';
 import { SeededRng } from './SeededRng.ts';
 
-export type RouteNodeType = 'combat' | 'shop' | 'rest' | 'boss';
+export type RouteNodeType = 'combat' | 'elite' | 'shop' | 'rest' | 'boss';
 
 export interface RouteNode {
   readonly id: string;
@@ -81,7 +81,7 @@ export const STAGE_C_ROUTE_GRAPH: readonly RouteNode[] = [
     riskLabelKo: '위험 · 골드↑',
     rewardGold: 55,
     waveKey: 'room_2a',
-    nextNodeIds: ['room_3'],
+    nextNodeIds: ['room_3', 'elite_3a'],
   },
   {
     id: 'shop_2b',
@@ -90,16 +90,26 @@ export const STAGE_C_ROUTE_GRAPH: readonly RouteNode[] = [
     type: 'shop',
     riskLabelKo: '안전 · 상점',
     rewardGold: 0,
-    nextNodeIds: ['room_3'],
+    nextNodeIds: ['room_3', 'elite_3a'],
   },
   {
     id: 'room_3',
     tier: 3,
     nameKo: '마법사의 회랑',
     type: 'combat',
-    riskLabelKo: '위험 · 마법사×2',
+    riskLabelKo: '위험 · 방패병+마법사',
     rewardGold: 60,
     waveKey: 'room_3',
+    nextNodeIds: ['shop_4a', 'rest_4b'],
+  },
+  {
+    id: 'elite_3a',
+    tier: 3,
+    nameKo: '철벽의 수호대',
+    type: 'elite',
+    riskLabelKo: '정예 · 아티팩트 보상',
+    rewardGold: 85,
+    waveKey: 'elite_3a',
     nextNodeIds: ['shop_4a', 'rest_4b'],
   },
   {
@@ -248,7 +258,11 @@ export class RunState {
     return true;
   }
 
-  completeCurrentCombatRoom(remainingHp: number): { isRunVictory: boolean; goldAwarded: number } {
+  completeCurrentCombatRoom(remainingHp: number): {
+    isRunVictory: boolean;
+    goldAwarded: number;
+    artifactAwarded: ArtifactId | null;
+  } {
     this.hp = Math.max(1, Math.min(this.maxHp, remainingHp));
     const node = this.getCurrentNode();
     if (!this.clearedNodeIds.includes(node.id)) {
@@ -256,15 +270,26 @@ export class RunState {
       this.totals.roomsCleared += 1;
     }
 
-    const goldAwarded = node.rewardGold;
+    let goldAwarded = node.rewardGold;
+    let artifactAwarded: ArtifactId | null = null;
+    if (node.type === 'elite') {
+      const unowned = SHOP_ARTIFACT_POOL.filter((id) => !this.ownedArtifactIds.includes(id));
+      if (unowned.length > 0) {
+        this.rng.shuffle(unowned);
+        artifactAwarded = unowned[0];
+        this.ownedArtifactIds.push(artifactAwarded);
+      } else {
+        goldAwarded += 40;
+      }
+    }
     this.gold += goldAwarded;
 
     if (node.type === 'boss') {
-      return { isRunVictory: true, goldAwarded };
+      return { isRunVictory: true, goldAwarded, artifactAwarded };
     }
 
     this.generateRewardOptions();
-    return { isRunVictory: false, goldAwarded };
+    return { isRunVictory: false, goldAwarded, artifactAwarded };
   }
 
   /**
