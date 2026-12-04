@@ -81,6 +81,8 @@ export class BattleHud {
   private cancelBtnEl!: HTMLButtonElement;
   private basicBoltBtnEl!: HTMLButtonElement;
 
+  private continueOverlayEl!: HTMLElement;
+  private continueSummaryEl!: HTMLElement;
   private pauseOverlayEl!: HTMLElement;
   private settingsOverlayEl!: HTMLElement;
   private rewardOverlayEl!: HTMLElement;
@@ -240,6 +242,18 @@ export class BattleHud {
         </div>
       </footer>
 
+      <!-- Continue Saved Run Modal (D-M4) -->
+      <div class="modal-backdrop" data-el="continue-overlay" data-testid="continue-overlay" data-hud-interactive="true">
+        <div class="modal-card" data-hud-interactive="true">
+          <h3>💾 저장된 런 이어하기</h3>
+          <div class="result-stats" data-el="continue-summary"></div>
+          <div class="modal-actions horizontal">
+            <button type="button" class="primary-btn" data-el="continue-run-btn" data-testid="continue-run-btn" data-hud-interactive="true">▶ 이어하기</button>
+            <button type="button" class="secondary-btn" data-el="discard-save-btn" data-testid="discard-save-btn" data-hud-interactive="true">새 런 시작</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Pause Modal -->
       <div class="modal-backdrop" data-el="pause-overlay" data-testid="pause-overlay" data-hud-interactive="true">
         <div class="modal-card" data-hud-interactive="true">
@@ -388,6 +402,8 @@ export class BattleHud {
     this.cancelBtnEl = this.query('[data-el="cancel-btn"]') as HTMLButtonElement;
     this.basicBoltBtnEl = this.query('[data-el="basic-bolt-btn"]') as HTMLButtonElement;
 
+    this.continueOverlayEl = this.query('[data-el="continue-overlay"]');
+    this.continueSummaryEl = this.query('[data-el="continue-summary"]');
     this.pauseOverlayEl = this.query('[data-el="pause-overlay"]');
     this.settingsOverlayEl = this.query('[data-el="settings-overlay"]');
     this.rewardOverlayEl = this.query('[data-el="reward-overlay"]');
@@ -411,6 +427,15 @@ export class BattleHud {
           this.controller.recordUiBlockedClick('hud-bottom-empty');
         }
       });
+    });
+
+    this.query('[data-el="continue-run-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.continueSavedRun();
+    });
+    this.query('[data-el="discard-save-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.discardSavedRunAndStartNew();
     });
 
     this.query('[data-el="equip-btn"]').addEventListener('pointerdown', (e) => {
@@ -690,6 +715,7 @@ export class BattleHud {
     }
 
     // Overlays visibility
+    this.continueOverlayEl.classList.toggle('visible', snap.overlay === 'continue');
     this.pauseOverlayEl.classList.toggle('visible', snap.overlay === 'pause');
     this.settingsOverlayEl.classList.toggle('visible', snap.overlay === 'settings');
     this.rewardOverlayEl.classList.toggle('visible', snap.overlay === 'reward');
@@ -698,6 +724,22 @@ export class BattleHud {
     this.codexOverlayEl.classList.toggle('visible', snap.overlay === 'codex');
     this.equipOverlayEl.classList.toggle('visible', snap.overlay === 'equipment');
     this.resultOverlayEl.classList.toggle('visible', snap.overlay === 'result');
+
+    if (snap.overlay === 'continue' && snap.savedRunPreview) {
+      const p = snap.savedRunPreview;
+      const boundaryLabel =
+        p.boundary === 'shop'
+          ? '상점 방문 중'
+          : p.boundary === 'reward'
+            ? '전투 보상 선택'
+            : '분기 경로 선택';
+      this.continueSummaryEl.innerHTML = `
+        <div><span>저장 위치</span><strong>${p.roomNameKo} (${boundaryLabel})</strong></div>
+        <div><span>HP / 골드</span><strong>${p.hp}/${p.maxHp} · ${p.gold}G</strong></div>
+        <div><span>덱 / 돌파 방</span><strong>${p.deckSize}장 · ${p.roomsCleared}방</strong></div>
+        ${p.recoveredFromBackup ? '<div><span>복구 상태</span><strong>백업(.bak)에서 복구됨</strong></div>' : ''}
+      `;
+    }
 
     const equipSig = `${EQUIPMENT_SLOTS.map((s) => snap.equipped[s] ?? '').join(',')}|${snap.inventoryEquipmentIds.join(',')}|${snap.ownedArtifactIds.join(',')}|${snap.canSwapEquipment}|${snap.activeShopEquipment.map((e) => `${e.id}:${e.purchased}`).join(',')}|${snap.activeShopArtifact ? `${snap.activeShopArtifact.id}:${snap.activeShopArtifact.purchased}` : ''}`;
     const modalSig = `${snap.overlay}:${snap.gold}:${snap.hp}:${snap.deckDefinitionIds.length}:${snap.currentNodeId}:${snap.discoveredCombos.join(',')}:${snap.shopRemoveUsed}:${snap.shopHealUsed}:${equipSig}`;

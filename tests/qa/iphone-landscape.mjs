@@ -217,6 +217,26 @@ async function main() {
       { timeout: 5000 },
     );
 
+    // 3a) D-M4 Reload & Continue Saved Run verification!
+    const preReloadGold = await page.evaluate(() => window.__GRIMCAST_DEBUG__.getSnapshot().gold);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'continue',
+      null,
+      { timeout: 10000 },
+    );
+    await page.waitForTimeout(180);
+    await page.screenshot({ path: resolve(OUT_DIR, '03d-stage-d4-continue.png') });
+    await page.click('[data-testid="continue-run-btn"]');
+    await page.waitForFunction(
+      (expectedGold) => {
+        const s = window.__GRIMCAST_DEBUG__.getSnapshot();
+        return s.overlay === 'route' && s.gold === expectedGold;
+      },
+      preReloadGold,
+      { timeout: 5000 },
+    );
+
     // 3b) Enter Elite Room (elite_3a) -> verify Shieldbearer renders in 3D dungeon
     await page.click('[data-testid="route-elite_3a"]');
     await page.waitForFunction(

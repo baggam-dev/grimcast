@@ -37,6 +37,12 @@ import {
   type ShopItem,
 } from '../domain/run/RunState.ts';
 import {
+  restoreRunState,
+  serializeRunState,
+  type RunSaveBoundary,
+  type RunSaveData,
+} from '../domain/run/RunSaveData.ts';
+import {
   INITIAL_SELECTION_STATE,
   cancelSelection,
   selectCardInHand,
@@ -47,11 +53,13 @@ import {
   isInSelfCastZone,
   type LogicalPos,
 } from '../domain/spatial/BattleProjectionMath.ts';
+import { SaveService } from '../infrastructure/SaveService.ts';
 import { SoundEffects } from '../infrastructure/SoundEffects.ts';
 import { TelemetryLogger } from '../infrastructure/TelemetryLogger.ts';
 
 export type OverlayMode =
   | 'none'
+  | 'continue'
   | 'pause'
   | 'settings'
   | 'reward'
@@ -60,6 +68,17 @@ export type OverlayMode =
   | 'codex'
   | 'equipment'
   | 'result';
+
+export interface SavedRunPreview {
+  readonly roomNameKo: string;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly gold: number;
+  readonly deckSize: number;
+  readonly roomsCleared: number;
+  readonly boundary: RunSaveBoundary;
+  readonly recoveredFromBackup: boolean;
+}
 
 export interface BattleHudSnapshot {
   readonly hp: number;
@@ -81,6 +100,7 @@ export interface BattleHudSnapshot {
   readonly isRunVictory: boolean;
   readonly paused: boolean;
   readonly overlay: OverlayMode;
+  readonly savedRunPreview: SavedRunPreview | null;
   readonly handSlots: readonly (CardInstance | null)[];
   readonly drawCount: number;
   readonly discardCount: number;
@@ -133,6 +153,7 @@ export class BattleController {
 
   private overlay: OverlayMode = 'none';
   private returnOverlay: OverlayMode = 'none';
+  private pendingSave: { data: RunSaveData; recoveredFromBackup: boolean } | null = null;
   private isRunVictory = false;
   private hoverLogical: LogicalPos | null = null;
   private hoverEnemyId: number | null = null;
@@ -144,12 +165,33 @@ export class BattleController {
   private uiBlockedCount = 0;
 
   public readonly sound = new SoundEffects();
+  private readonly saveService: SaveService;
   private readonly telemetry = new TelemetryLogger();
   private readonly snapshotListeners = new Set<SnapshotListener>();
   private readonly eventListeners = new Set<EventListener>();
 
-  constructor() {
+  constructor(saveService?: SaveService) {
+    this.saveService = saveService ?? new SaveService();
     this.startBattleForCurrentNode();
+
+    const loaded = this.saveService.load();
+    if (loaded.status === 'loaded') {
+      this.pendingSave = {
+        data: loaded.data,
+        recoveredFromBackup: loaded.recoveredFromBackup,
+      };
+      this.clock.setPaused(true);
+      this.overlay = 'continue';
+      this.statusMessage = loaded.recoveredFromBackup
+        ? '백업 저장본(.bak)에서 런을 복구했습니다'
+        : '저장된 런을 발견했습니다 — 이어하기 또는 새 런 시작';
+    } else if (loaded.status === 'corrupt') {
+      this.saveService.clear();
+      this.statusMessage =
+        loaded.reason === 'newer_version'
+          ? '상위 버전 저장 데이터 감지 — 새 런으로 시작합니다'
+          : '저장 데이터가 손상되어 새 런으로 시작합니다';
+    }
   }
 
   subscribe(listener: SnapshotListener): () => void {
@@ -178,6 +220,21 @@ export class BattleController {
   getSnapshot(): BattleHudSnapshot {
     const node = this.run.getCurrentNode();
     const computedStats = this.run.getComputedStats();
+    let savedRunPreview: SavedRunPreview | null = null;
+    if (this.pendingSave) {
+      const sData = this.pendingSave.data;
+      const savedNode = STAGE_C_ROUTE_GRAPH.find((n) => n.id === sData.run.currentNodeId);
+      savedRunPreview = {
+        roomNameKo: savedNode?.nameKo ?? sData.run.currentNodeId,
+        hp: sData.run.hp,
+        maxHp: sData.config.maxHp,
+        gold: sData.run.gold,
+        deckSize: sData.run.deckDefinitionIds.length,
+        roomsCleared: sData.run.totals.roomsCleared,
+        boundary: sData.boundary,
+        recoveredFromBackup: this.pendingSave.recoveredFromBackup,
+      };
+    }
     return {
       hp: this.battle.vitals.hp,
       maxHp: this.battle.vitals.maxHp,
@@ -198,6 +255,7 @@ export class BattleController {
       isRunVictory: this.isRunVictory,
       paused: this.clock.isPaused(),
       overlay: this.overlay,
+      savedRunPreview,
       handSlots: this.battle.deck.handSlots,
       drawCount: this.battle.deck.drawPile.length,
       discardCount: this.battle.deck.discardPile.length,
@@ -607,19 +665,68 @@ export class BattleController {
     this.emitSnapshot();
   }
 
+  // ---- Save & Continue (D-M4) ----
+
+  continueSavedRun(): boolean {
+    if (!this.pendingSave) return false;
+    const { data, recoveredFromBackup } = this.pendingSave;
+    this.pendingSave = null;
+
+    this.config = { ...data.config };
+    this.runSeed = data.run.seed;
+    this.run = restoreRunState(data);
+    this.isRunVictory = false;
+
+    // Prepare idle cleared BattleState reflecting restored HP & stats for HUD backdrop
+    this.clock = new BattleClock();
+    this.clock.setPaused(true);
+    this.battle = new BattleState({
+      config: this.config,
+      stats: this.run.getComputedStats(),
+      artifactIds: this.run.ownedArtifactIds,
+      seed: this.runSeed + this.run.clearedNodeIds.length * 37,
+      waves: STAGE_C_ROOM_WAVES.room_1,
+      deckDefinitionIds: this.run.deckDefinitionIds,
+      initialHp: this.run.hp,
+    });
+    this.battle.roomStatus = 'cleared';
+    this.selection = INITIAL_SELECTION_STATE;
+    this.isDraggingCard = false;
+    this.returnOverlay = 'none';
+    this.overlay = data.boundary;
+    this.statusMessage = recoveredFromBackup
+      ? '💾 백업(.bak)에서 마지막 방 경계로 복구했습니다'
+      : `💾 저장된 런 재개 (${this.run.getCurrentNode().nameKo})`;
+    this.emitSnapshot();
+    return true;
+  }
+
+  discardSavedRunAndStartNew(): void {
+    this.pendingSave = null;
+    this.saveService.clear();
+    this.startNewRun();
+  }
+
+  private persistAtSafeBoundary(boundary: RunSaveBoundary): void {
+    const payload = serializeRunState(this.run, boundary);
+    this.saveService.save(payload);
+  }
+
   // ---- Run Loop Actions (Reward / Route / Shop / Codex) ----
 
   pickRewardOption(optionId: string): void {
     if (!this.run.pickReward(optionId)) return;
     this.overlay = 'route';
-    this.statusMessage = '다음 이동할 방을 선택하세요';
+    this.persistAtSafeBoundary('route');
+    this.statusMessage = '💾 자동 저장됨 — 다음 이동할 방을 선택하세요';
     this.emitSnapshot();
   }
 
   skipReward(): void {
     this.run.skipReward();
     this.overlay = 'route';
-    this.statusMessage = '보상을 건너뛰고 경로를 선택합니다';
+    this.persistAtSafeBoundary('route');
+    this.statusMessage = '💾 자동 저장됨 — 보상을 건너뛰고 경로를 선택합니다';
     this.emitSnapshot();
   }
 
@@ -630,7 +737,8 @@ export class BattleController {
     if (node.type === 'shop') {
       this.clock.setPaused(true);
       this.overlay = 'shop';
-      this.statusMessage = `${node.nameKo} 입장 — 골드 ${this.run.gold}G`;
+      this.persistAtSafeBoundary('shop');
+      this.statusMessage = `💾 ${node.nameKo} 입장 — 골드 ${this.run.gold}G`;
       this.emitSnapshot();
       return;
     }
@@ -638,7 +746,8 @@ export class BattleController {
     if (node.type === 'rest') {
       this.clock.setPaused(true);
       this.overlay = 'route';
-      this.statusMessage = `모닥불에서 휴식! HP +30 회복 (현재 ${this.run.hp}/${this.run.maxHp})`;
+      this.persistAtSafeBoundary('route');
+      this.statusMessage = `💾 모닥불 휴식! HP +30 회복 (현재 ${this.run.hp}/${this.run.maxHp})`;
       this.emitSnapshot();
       return;
     }
@@ -650,6 +759,7 @@ export class BattleController {
   buyShopCard(itemId: string): void {
     if (this.run.buyShopCard(itemId)) {
       this.sound.playSelect();
+      this.persistAtSafeBoundary('shop');
       this.emitSnapshot();
     }
   }
@@ -657,6 +767,7 @@ export class BattleController {
   buyShopEquipment(shopEquipId: string): void {
     if (this.run.buyShopEquipment(shopEquipId)) {
       this.sound.playShield();
+      this.persistAtSafeBoundary('shop');
       this.statusMessage = '장비 구입 완료! 다음 전투 방 시작 시 최대 실드·능력치가 반영됩니다';
       this.emitSnapshot();
     }
@@ -665,6 +776,7 @@ export class BattleController {
   buyShopArtifact(shopArtifactId: string): void {
     if (this.run.buyShopArtifact(shopArtifactId)) {
       this.sound.playShield();
+      this.persistAtSafeBoundary('shop');
       this.statusMessage = '✨ 아티팩트 획득! 다음 전투부터 조건부 시너지가 발동합니다';
       this.emitSnapshot();
     }
@@ -680,6 +792,9 @@ export class BattleController {
       return false;
     }
     this.sound.playSelect();
+    const boundary: RunSaveBoundary =
+      this.returnOverlay === 'shop' ? 'shop' : this.returnOverlay === 'reward' ? 'reward' : 'route';
+    this.persistAtSafeBoundary(boundary);
     this.statusMessage = '장비 교체 완료! (다음 전투 방 진입 시 반영)';
     this.emitSnapshot();
     return true;
@@ -688,6 +803,7 @@ export class BattleController {
   removeShopCard(deckIndex: number): void {
     if (this.run.removeCardAtShop(deckIndex)) {
       this.sound.playSelect();
+      this.persistAtSafeBoundary('shop');
       this.emitSnapshot();
     }
   }
@@ -695,6 +811,7 @@ export class BattleController {
   buyShopHeal(): void {
     if (this.run.buyShopHeal()) {
       this.sound.playShield();
+      this.persistAtSafeBoundary('shop');
       this.emitSnapshot();
     }
   }
@@ -702,7 +819,8 @@ export class BattleController {
   leaveShop(): void {
     this.run.leaveShop();
     this.overlay = 'route';
-    this.statusMessage = '상점을 나섰습니다 — 다음 방을 선택하세요';
+    this.persistAtSafeBoundary('route');
+    this.statusMessage = '💾 상점을 나섰습니다 — 다음 방을 선택하세요';
     this.emitSnapshot();
   }
 
@@ -768,6 +886,8 @@ export class BattleController {
   }
 
   startNewRun(): void {
+    this.pendingSave = null;
+    this.saveService.clear();
     this.runSeed += 1;
     this.run = new RunState({ seed: this.runSeed, config: this.config });
     this.isRunVictory = false;
@@ -859,10 +979,14 @@ export class BattleController {
         if (res.isRunVictory) {
           this.isRunVictory = true;
           this.overlay = 'result';
+          this.saveService.clear();
           this.statusMessage = '✦ 심연의 리치 군주 격파 — 런 클리어! ✦';
         } else {
           this.overlay = 'reward';
-          this.statusMessage = `전투 승리! (+${res.goldAwarded}G) 보상을 선택하세요`;
+          this.persistAtSafeBoundary('reward');
+          this.statusMessage = res.artifactAwarded
+            ? `💾 정예 격파! (+${res.goldAwarded}G · ✨ 아티팩트 획득) 카드 보상을 선택하세요`
+            : `💾 전투 승리! (+${res.goldAwarded}G · 자동 저장됨) 보상을 선택하세요`;
         }
         break;
       }
@@ -871,6 +995,7 @@ export class BattleController {
         this.run.totals.totalDamageDealt += evt.stats.totalDamageDealt;
         this.isRunVictory = false;
         this.overlay = 'result';
+        this.saveService.clear();
         this.statusMessage = '전투 패배 — 새 런으로 다시 도전하세요';
         break;
     }
