@@ -1,4 +1,4 @@
-import type { SelectionController } from '../../application/SelectionController.ts';
+import type { BattleController } from '../../application/BattleController.ts';
 import type { DungeonScene } from '../scene3d/DungeonScene.ts';
 
 /**
@@ -8,12 +8,12 @@ import type { DungeonScene } from '../scene3d/DungeonScene.ts';
 export class InputAdapter {
   private readonly canvas: HTMLCanvasElement;
   private readonly dungeon: DungeonScene;
-  private readonly controller: SelectionController;
+  private readonly controller: BattleController;
 
   constructor(
     canvas: HTMLCanvasElement,
     dungeon: DungeonScene,
-    controller: SelectionController,
+    controller: BattleController,
   ) {
     this.canvas = canvas;
     this.dungeon = dungeon;

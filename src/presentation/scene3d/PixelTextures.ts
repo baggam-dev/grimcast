@@ -268,3 +268,28 @@ export function createRuneCircleTexture(hexColor: string): THREE.CanvasTexture {
 
   return finalizePixelTexture(canvas);
 }
+
+export function createTelegraphIconTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(16, 16);
+  ctx.clearRect(0, 0, 16, 16);
+
+  // Dark diamond outline
+  ctx.fillStyle = '#090b12';
+  ctx.fillRect(5, 1, 6, 14);
+  ctx.fillRect(3, 3, 10, 10);
+  ctx.fillRect(1, 5, 14, 6);
+
+  // Urgent red-amber interior
+  ctx.fillStyle = '#e11d48';
+  ctx.fillRect(6, 2, 4, 12);
+  ctx.fillRect(4, 4, 8, 8);
+  ctx.fillRect(2, 6, 12, 4);
+
+  // Crisp bright yellow exclamation mark
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(7, 3, 2, 6);
+  ctx.fillRect(7, 11, 2, 2);
+
+  return finalizePixelTexture(canvas);
+}
+
