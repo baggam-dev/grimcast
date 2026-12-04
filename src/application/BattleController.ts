@@ -15,9 +15,12 @@ import {
   TICK_RATE,
   type EnemyEntity,
 } from '../domain/enemies/EnemyStateMachine.ts';
+import type {
+  EquippedLoadout,
+} from '../domain/equipment/EquipmentCatalog.ts';
+import type { ComputedPlayerStats } from '../domain/equipment/StatCalculator.ts';
 import {
   DEFAULT_BALANCE_CONFIG,
-  getShieldCapForConfig,
   type BalanceConfig,
 } from '../domain/run/BalanceConfig.ts';
 import {
@@ -28,6 +31,7 @@ import {
   type RewardOption,
   type RouteNode,
   type RunTelemetryTotals,
+  type ShopEquipmentItem,
   type ShopItem,
 } from '../domain/run/RunState.ts';
 import {
@@ -52,6 +56,7 @@ export type OverlayMode =
   | 'route'
   | 'shop'
   | 'codex'
+  | 'equipment'
   | 'result';
 
 export interface BattleHudSnapshot {
@@ -91,8 +96,13 @@ export interface BattleHudSnapshot {
   readonly summaryStats: BattleSummaryStats;
   readonly runTotals: RunTelemetryTotals;
   readonly deckDefinitionIds: readonly string[];
+  readonly equipped: EquippedLoadout;
+  readonly inventoryEquipmentIds: readonly string[];
+  readonly computedStats: ComputedPlayerStats;
+  readonly canSwapEquipment: boolean;
   readonly activeRewards: readonly RewardOption[];
   readonly activeShopItems: readonly ShopItem[];
+  readonly activeShopEquipment: readonly ShopEquipmentItem[];
   readonly shopRemoveUsed: boolean;
   readonly shopHealUsed: boolean;
   readonly routeGraph: readonly RouteNode[];
@@ -116,6 +126,7 @@ export class BattleController {
   private isDraggingCard = false;
 
   private overlay: OverlayMode = 'none';
+  private returnOverlay: OverlayMode = 'none';
   private isRunVictory = false;
   private hoverLogical: LogicalPos | null = null;
   private hoverEnemyId: number | null = null;
@@ -160,15 +171,16 @@ export class BattleController {
 
   getSnapshot(): BattleHudSnapshot {
     const node = this.run.getCurrentNode();
+    const computedStats = this.run.getComputedStats();
     return {
       hp: this.battle.vitals.hp,
       maxHp: this.battle.vitals.maxHp,
       shield: this.battle.vitals.shield,
       maxShield: this.battle.vitals.maxShield,
-      shieldCap: getShieldCapForConfig(this.config),
+      shieldCap: this.battle.stats.shieldCap,
       mana: this.battle.mana,
       maxMana: this.config.maxMana,
-      manaRegenPerSec: this.config.manaRegenPerSec,
+      manaRegenPerSec: this.battle.stats.manaRegenPerSec,
       gold: this.run.gold,
       roomNameKo: node.nameKo,
       currentNodeId: node.id,
@@ -197,8 +209,13 @@ export class BattleController {
       summaryStats: this.battle.getSummaryStats(),
       runTotals: { ...this.run.totals },
       deckDefinitionIds: [...this.run.deckDefinitionIds],
+      equipped: { ...this.run.equipped },
+      inventoryEquipmentIds: [...this.run.inventoryEquipmentIds],
+      computedStats,
+      canSwapEquipment: this.battle.roomStatus !== 'active',
       activeRewards: this.run.activeRewards,
       activeShopItems: this.run.activeShopItems,
+      activeShopEquipment: this.run.activeShopEquipment,
       shopRemoveUsed: this.run.shopRemoveUsed,
       shopHealUsed: this.run.shopHealUsed,
       routeGraph: STAGE_C_ROUTE_GRAPH,
@@ -458,7 +475,12 @@ export class BattleController {
   }
 
   handleCancel(): void {
-    if (this.overlay === 'pause' || this.overlay === 'settings' || this.overlay === 'codex') {
+    if (
+      this.overlay === 'pause' ||
+      this.overlay === 'settings' ||
+      this.overlay === 'codex' ||
+      this.overlay === 'equipment'
+    ) {
       this.resumeBattle();
       return;
     }
@@ -620,6 +642,29 @@ export class BattleController {
     }
   }
 
+  buyShopEquipment(shopEquipId: string): void {
+    if (this.run.buyShopEquipment(shopEquipId)) {
+      this.sound.playShield();
+      this.statusMessage = '장비 구입 완료! 다음 전투 방 시작 시 최대 실드·능력치가 반영됩니다';
+      this.emitSnapshot();
+    }
+  }
+
+  equipFromInventory(equipmentId: string): boolean {
+    const isSafe = this.battle.roomStatus !== 'active';
+    if (!this.run.equipItem(equipmentId, isSafe)) {
+      this.statusMessage = isSafe
+        ? '장착할 수 없는 장비입니다'
+        : '전투 중에는 장비를 교체할 수 없습니다 (방 사이 안전 구간에서 교체)';
+      this.emitSnapshot();
+      return false;
+    }
+    this.sound.playSelect();
+    this.statusMessage = '장비 교체 완료! (다음 전투 방 진입 시 반영)';
+    this.emitSnapshot();
+    return true;
+  }
+
   removeShopCard(deckIndex: number): void {
     if (this.run.removeCardAtShop(deckIndex)) {
       this.sound.playSelect();
@@ -642,20 +687,36 @@ export class BattleController {
   }
 
   openCodexModal(): void {
+    if (this.overlay !== 'codex' && this.overlay !== 'equipment') {
+      this.returnOverlay = this.overlay;
+    }
     this.clock.setPaused(true);
     this.overlay = 'codex';
+    this.emitSnapshot();
+  }
+
+  openEquipmentModal(): void {
+    if (this.overlay !== 'equipment' && this.overlay !== 'codex') {
+      this.returnOverlay = this.overlay;
+    }
+    this.clock.setPaused(true);
+    this.overlay = 'equipment';
     this.emitSnapshot();
   }
 
   openPauseMenu(reason?: string): void {
     if (this.overlay !== 'none' || this.battle.roomStatus !== 'active') return;
     this.clock.setPaused(true);
+    this.returnOverlay = 'none';
     this.overlay = 'pause';
     if (reason) this.statusMessage = reason;
     this.emitSnapshot();
   }
 
   openSettingsModal(): void {
+    if (this.overlay !== 'settings') {
+      this.returnOverlay = this.overlay;
+    }
     this.clock.setPaused(true);
     this.overlay = 'settings';
     this.emitSnapshot();
@@ -663,9 +724,19 @@ export class BattleController {
 
   resumeBattle(): void {
     if (this.battle.roomStatus !== 'active') {
-      this.overlay = this.isRunVictory || this.battle.roomStatus === 'defeated' ? 'result' : 'route';
+      if (
+        this.returnOverlay === 'shop' ||
+        this.returnOverlay === 'reward' ||
+        this.returnOverlay === 'route'
+      ) {
+        this.overlay = this.returnOverlay;
+      } else {
+        this.overlay = this.isRunVictory || this.battle.roomStatus === 'defeated' ? 'result' : 'route';
+      }
+      this.returnOverlay = 'none';
     } else {
       this.overlay = 'none';
+      this.returnOverlay = 'none';
       this.clock.setPaused(false);
     }
     this.emitSnapshot();
@@ -690,18 +761,21 @@ export class BattleController {
     this.clock = new BattleClock();
     this.battle = new BattleState({
       config: this.config,
+      stats: this.run.getComputedStats(),
       seed: this.runSeed + this.run.clearedNodeIds.length * 37,
       waves,
       deckDefinitionIds: this.run.deckDefinitionIds,
       initialHp: this.run.hp,
     });
     this.selection = INITIAL_SELECTION_STATE;
+    this.isDraggingCard = false;
     this.overlay = 'none';
+    this.returnOverlay = 'none';
     this.manaShortageWarning = null;
     this.statusMessage =
       node.type === 'boss'
         ? `보스전! ${node.nameKo} 출현 (위치 이동 면역)`
-        : `${node.nameKo} 입장 — 카드를 선택해 전투 시작`;
+        : `${node.nameKo} 입장 — 카드를 드래그하거나 숫자키(1~5)+클릭으로 전투 시작`;
   }
 
   private setManaShortage(msg: string): void {

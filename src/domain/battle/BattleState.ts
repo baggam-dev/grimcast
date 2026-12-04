@@ -26,10 +26,14 @@ import {
   FieldEffectSystem,
   OIL_SLOW_FACTOR,
 } from '../field/FieldEffectSystem.ts';
+import { createStarterLoadout } from '../equipment/EquipmentCatalog.ts';
+import {
+  calculatePlayerStats,
+  getInitialShieldForStats,
+  type ComputedPlayerStats,
+} from '../equipment/StatCalculator.ts';
 import {
   DEFAULT_BALANCE_CONFIG,
-  getInitialShieldForConfig,
-  getShieldCapForConfig,
   type BalanceConfig,
 } from '../run/BalanceConfig.ts';
 import type { ComboId } from '../run/RunState.ts';
@@ -186,6 +190,7 @@ const TORNADO_PULL_SPEED_PER_TICK = 0.85 / TICK_RATE;
 
 export class BattleState {
   public readonly config: BalanceConfig;
+  public readonly stats: ComputedPlayerStats;
   public readonly catalog: Readonly<Record<string, CardDefinition>>;
   public readonly rng: SeededRng;
   public readonly deck: DeckState;
@@ -230,6 +235,7 @@ export class BattleState {
 
   constructor(options?: {
     config?: BalanceConfig;
+    stats?: ComputedPlayerStats;
     seed?: number;
     waves?: readonly WaveDefinition[];
     catalog?: Readonly<Record<string, CardDefinition>>;
@@ -237,6 +243,7 @@ export class BattleState {
     initialHp?: number;
   }) {
     this.config = options?.config ?? DEFAULT_BALANCE_CONFIG;
+    this.stats = options?.stats ?? calculatePlayerStats(this.config, createStarterLoadout());
     this.catalog = options?.catalog ?? STAGE_B_CARD_CATALOG;
     this.waves = options?.waves ?? STAGE_B_WAVES;
     this.rng = new SeededRng(options?.seed ?? 1337);
@@ -249,8 +256,8 @@ export class BattleState {
     this.vitals = {
       hp: Math.max(1, Math.min(this.config.maxHp, options?.initialHp ?? this.config.maxHp)),
       maxHp: this.config.maxHp,
-      shield: getInitialShieldForConfig(this.config),
-      maxShield: this.config.maxShield,
+      shield: getInitialShieldForStats(this.config, this.stats),
+      maxShield: this.stats.maxShield,
     };
     this.mana = this.config.startMana;
 
@@ -525,7 +532,7 @@ export class BattleState {
   private advanceResourcesAndTimers(): void {
     this.mana = Math.min(
       this.config.maxMana,
-      this.mana + this.config.manaRegenPerSec / TICK_RATE,
+      this.mana + this.stats.manaRegenPerSec / TICK_RATE,
     );
 
     if (this.discardCooldownTicks > 0) this.discardCooldownTicks -= 1;
@@ -543,6 +550,10 @@ export class BattleState {
   }
 
   private resolveScheduledEffects(): void {
+    const sp = this.stats.spellPower;
+    const splashSp = Math.floor(sp * 0.5);
+    const radiusBonus = this.stats.areaRadiusBonus;
+
     for (let i = this.scheduledEffects.length - 1; i >= 0; i--) {
       const effect = this.scheduledEffects[i];
       if (effect.resolveAtTick > this.currentTick) continue;
@@ -553,8 +564,11 @@ export class BattleState {
       }
 
       if (effect.kind === 'shield_charge') {
-        const cap = getShieldCapForConfig(this.config);
-        const restored = restorePlayerShield(this.vitals, 15, cap);
+        const restored = restorePlayerShield(
+          this.vitals,
+          15 + this.stats.shieldRestoreBonus,
+          this.stats.shieldCap,
+        );
         this.tickEvents.push({
           kind: 'effect_hit',
           tick: this.currentTick,
@@ -570,8 +584,11 @@ export class BattleState {
 
       if (effect.kind === 'reflect_barrier') {
         this.reflectWindowTicks = REFLECT_WINDOW_TICKS;
-        const cap = getShieldCapForConfig(this.config);
-        const restored = restorePlayerShield(this.vitals, 6, cap);
+        const restored = restorePlayerShield(
+          this.vitals,
+          6 + this.stats.shieldRestoreBonus,
+          this.stats.shieldCap,
+        );
         this.tickEvents.push({
           kind: 'effect_hit',
           tick: this.currentTick,
@@ -586,7 +603,7 @@ export class BattleState {
       }
 
       if (effect.kind === 'oil' && effect.fallbackPos) {
-        this.field.spawnZone('oil', effect.fallbackPos, 0.32);
+        this.field.spawnZone('oil', effect.fallbackPos, Math.max(0.18, 0.32 + radiusBonus));
         this.tickEvents.push({
           kind: 'effect_hit',
           tick: this.currentTick,
@@ -601,7 +618,7 @@ export class BattleState {
       }
 
       if (effect.kind === 'tornado' && effect.fallbackPos) {
-        this.field.spawnZone('tornado', effect.fallbackPos, 0.42);
+        this.field.spawnZone('tornado', effect.fallbackPos, Math.max(0.24, 0.42 + radiusBonus));
         this.tickEvents.push({
           kind: 'effect_hit',
           tick: this.currentTick,
@@ -616,19 +633,20 @@ export class BattleState {
       }
 
       if (effect.kind === 'inferno' && effect.fallbackPos) {
+        const radius = Math.max(0.24, 0.44 + radiusBonus);
         let totalDamage = 0;
         let hitCount = 0;
         for (const enemy of this.enemies) {
           if (!enemy.alive) continue;
-          if (logicalGroundDistance(effect.fallbackPos, { x: enemy.x, d: enemy.d }) <= 0.44) {
-            const res = applyDamageToEnemy(enemy, 34);
+          if (logicalGroundDistance(effect.fallbackPos, { x: enemy.x, d: enemy.d }) <= radius) {
+            const res = applyDamageToEnemy(enemy, 34 + sp);
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             hitCount += 1;
             if (res.killed) this.onEnemyKilled(enemy);
           }
         }
-        this.triggerOilIgnitionAt(effect.fallbackPos, 0.44);
+        this.triggerOilIgnitionAt(effect.fallbackPos, radius);
 
         this.tickEvents.push({
           kind: 'effect_hit',
@@ -654,8 +672,9 @@ export class BattleState {
         let splashHits = 0;
 
         if (effect.kind === 'fireball') {
+          const radius = Math.max(0.16, 0.24 + radiusBonus);
           if (primary && primary.alive) {
-            const res = applyDamageToEnemy(primary, 18);
+            const res = applyDamageToEnemy(primary, 18 + sp);
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             if (res.killed) this.onEnemyKilled(primary);
@@ -663,19 +682,19 @@ export class BattleState {
           if (impactPos) {
             for (const other of this.enemies) {
               if (!other.alive || other.id === targetId) continue;
-              if (logicalGroundDistance(impactPos, { x: other.x, d: other.d }) <= 0.24) {
-                const res = applyDamageToEnemy(other, 7);
+              if (logicalGroundDistance(impactPos, { x: other.x, d: other.d }) <= radius) {
+                const res = applyDamageToEnemy(other, 7 + splashSp);
                 totalDamage += res.dealt;
                 this.totalDamageDealt += res.dealt;
                 splashHits += 1;
                 if (res.killed) this.onEnemyKilled(other);
               }
             }
-            this.triggerOilIgnitionAt(impactPos, 0.24);
+            this.triggerOilIgnitionAt(impactPos, radius);
           }
         } else if (effect.kind === 'frost') {
           if (primary && primary.alive) {
-            const res = applyDamageToEnemy(primary, 10);
+            const res = applyDamageToEnemy(primary, 10 + sp);
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             if (res.killed) {
@@ -710,7 +729,7 @@ export class BattleState {
         let primaryEnemyId: number | null = null;
 
         if (effect.kind === 'fireball') {
-          const radius = 0.24;
+          const radius = Math.max(0.16, 0.24 + radiusBonus);
           const inRange = this.enemies
             .filter(
               (e) =>
@@ -726,14 +745,14 @@ export class BattleState {
           const primary = inRange[0];
           if (primary) {
             primaryEnemyId = primary.id;
-            const res = applyDamageToEnemy(primary, 18);
+            const res = applyDamageToEnemy(primary, 18 + sp);
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             if (res.killed) this.onEnemyKilled(primary);
           }
           for (let j = 1; j < inRange.length; j++) {
             const other = inRange[j];
-            const res = applyDamageToEnemy(other, 7);
+            const res = applyDamageToEnemy(other, 7 + splashSp);
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             hitCount += 1;
@@ -741,12 +760,12 @@ export class BattleState {
           }
           this.triggerOilIgnitionAt(impactPos, radius);
         } else if (effect.kind === 'frost') {
-          const radius = 0.22;
+          const radius = Math.max(0.16, 0.22 + radiusBonus);
           for (const enemy of this.enemies) {
             if (!enemy.alive) continue;
             if (logicalGroundDistance(impactPos, { x: enemy.x, d: enemy.d }) <= radius) {
               if (primaryEnemyId === null) primaryEnemyId = enemy.id;
-              const res = applyDamageToEnemy(enemy, 10);
+              const res = applyDamageToEnemy(enemy, 10 + sp);
               totalDamage += res.dealt;
               this.totalDamageDealt += res.dealt;
               hitCount += 1;

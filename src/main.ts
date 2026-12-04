@@ -123,6 +123,10 @@ dungeon.renderer.setAnimationLoop(() => {
   dungeon.syncEnemies(b.enemies, snap.selection, snap.hoverEnemyId);
   dungeon.syncFieldZones(b.field.zones);
   dungeon.syncEnemyProjectiles(b.enemyProjectiles);
-  dungeon.syncGroundPreview(snap.selection, snap.hoverLogical);
+  dungeon.syncGroundPreview(
+    snap.selection,
+    snap.hoverLogical,
+    snap.computedStats.areaRadiusBonus,
+  );
   dungeon.render(dt);
 });

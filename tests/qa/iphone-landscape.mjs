@@ -185,8 +185,24 @@ async function main() {
     await page.waitForTimeout(150);
     await page.screenshot({ path: resolve(OUT_DIR, '03-stage-c-route.png') });
 
-    // 3) Enter Shop -> buy card & leave -> jump to Boss Room
+    // 3) Enter Shop -> buy equipment -> open 4-slot Equipment Modal -> leave -> jump to Boss Room
     await page.click('[data-testid="route-shop_2b"]');
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'shop',
+      null,
+      { timeout: 5000 },
+    );
+    await page.click('[data-testid="shop-buy-shop-eq-1"]');
+    await page.waitForTimeout(120);
+    await page.click('[data-testid="shop-equip-btn"]');
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'equipment',
+      null,
+      { timeout: 5000 },
+    );
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: resolve(OUT_DIR, '03b-stage-d1-equipment.png') });
+    await page.click('[data-testid="close-equip-btn"]');
     await page.waitForFunction(
       () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'shop',
       null,

@@ -10,6 +10,11 @@ import type {
   StarterDeckPreset,
 } from '../../domain/run/BalanceConfig.ts';
 import {
+  EQUIPMENT_CATALOG,
+  EQUIPMENT_SLOTS,
+  EQUIPMENT_SLOT_LABELS_KO,
+} from '../../domain/equipment/EquipmentCatalog.ts';
+import {
   COMBO_CODEX_CATALOG,
   SHOP_HEAL_PRICE,
   SHOP_REMOVE_PRICE,
@@ -55,6 +60,7 @@ export class BattleHud {
   private shieldFillEl!: HTMLElement;
   private shieldNumEl!: HTMLElement;
   private goldNumEl!: HTMLElement;
+  private equipStripEl!: HTMLButtonElement;
   private roomBannerEl!: HTMLElement;
   private promptEl!: HTMLElement;
   private reflectBannerEl!: HTMLElement;
@@ -82,6 +88,8 @@ export class BattleHud {
   private shopBodyEl!: HTMLElement;
   private codexOverlayEl!: HTMLElement;
   private codexListEl!: HTMLElement;
+  private equipOverlayEl!: HTMLElement;
+  private equipBodyEl!: HTMLElement;
   private resultOverlayEl!: HTMLElement;
   private resultTitleEl!: HTMLElement;
   private resultStatsEl!: HTMLElement;
@@ -133,6 +141,14 @@ export class BattleHud {
             <span>🪙 골드</span>
             <strong data-el="gold-num">50G</strong>
           </div>
+          <button
+            type="button"
+            class="equip-strip"
+            data-el="equip-strip"
+            data-testid="equip-strip"
+            data-hud-interactive="true"
+            title="장비 4슬롯 및 능력치"
+          ></button>
         </div>
 
         <div class="top-center-stack">
@@ -142,6 +158,7 @@ export class BattleHud {
         </div>
 
         <div class="top-actions" data-hud-interactive="true">
+          <button type="button" class="icon-btn" data-hud-interactive="true" data-testid="equip-btn" data-el="equip-btn" title="장비 4슬롯">🎒</button>
           <button type="button" class="icon-btn" data-hud-interactive="true" data-testid="codex-btn" data-el="codex-btn" title="조합 사전">📖</button>
           <button type="button" class="icon-btn" data-hud-interactive="true" data-testid="pause-btn" data-el="pause-btn" title="일시정지">⏸</button>
           <button type="button" class="icon-btn" data-hud-interactive="true" data-testid="settings-btn" data-el="settings-btn" title="밸런스 토글">⚙️</button>
@@ -290,15 +307,19 @@ export class BattleHud {
         <div class="modal-card xwide" data-hud-interactive="true">
           <h3>🗺 던전 분기 경로 선택</h3>
           <div class="route-map" data-el="route-map"></div>
+          <div class="modal-actions horizontal">
+            <button type="button" class="secondary-btn" data-el="route-equip-btn" data-testid="route-equip-btn" data-hud-interactive="true">🎒 장비 교체 (방 사이 안전)</button>
+          </div>
         </div>
       </div>
 
-      <!-- Fixed-Price Shop Modal (C-08) -->
+      <!-- Fixed-Price Shop Modal (C-08 + D-M1 Equipment) -->
       <div class="modal-backdrop" data-el="shop-overlay" data-testid="shop-overlay" data-hud-interactive="true">
         <div class="modal-card xwide" data-hud-interactive="true">
           <h3>🪙 던전 상점</h3>
           <div class="shop-body" data-el="shop-body"></div>
           <div class="modal-actions horizontal">
+            <button type="button" class="secondary-btn" data-el="shop-equip-btn" data-testid="shop-equip-btn" data-hud-interactive="true">🎒 장비 교체</button>
             <button type="button" class="primary-btn" data-el="leave-shop-btn" data-testid="leave-shop-btn" data-hud-interactive="true">상점 나가기 → 경로 선택</button>
           </div>
         </div>
@@ -311,6 +332,17 @@ export class BattleHud {
           <div class="codex-list" data-el="codex-list"></div>
           <div class="modal-actions horizontal">
             <button type="button" class="secondary-btn" data-el="close-codex-btn" data-hud-interactive="true">닫기</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4-Slot Equipment & StatCalculator Modal (D-M1) -->
+      <div class="modal-backdrop" data-el="equip-overlay" data-testid="equip-overlay" data-hud-interactive="true">
+        <div class="modal-card xwide" data-hud-interactive="true">
+          <h3>🎒 장비 4슬롯 및 능력치</h3>
+          <div class="equip-body" data-el="equip-body"></div>
+          <div class="modal-actions horizontal">
+            <button type="button" class="secondary-btn" data-el="close-equip-btn" data-testid="close-equip-btn" data-hud-interactive="true">닫기</button>
           </div>
         </div>
       </div>
@@ -335,6 +367,7 @@ export class BattleHud {
     this.shieldFillEl = this.query('[data-el="shield-fill"]');
     this.shieldNumEl = this.query('[data-el="shield-num"]');
     this.goldNumEl = this.query('[data-el="gold-num"]');
+    this.equipStripEl = this.query('[data-el="equip-strip"]') as HTMLButtonElement;
     this.roomBannerEl = this.query('[data-el="room-banner"]');
     this.promptEl = this.query('[data-el="prompt"]');
     this.reflectBannerEl = this.query('[data-el="reflect-banner"]');
@@ -362,6 +395,8 @@ export class BattleHud {
     this.shopBodyEl = this.query('[data-el="shop-body"]');
     this.codexOverlayEl = this.query('[data-el="codex-overlay"]');
     this.codexListEl = this.query('[data-el="codex-list"]');
+    this.equipOverlayEl = this.query('[data-el="equip-overlay"]');
+    this.equipBodyEl = this.query('[data-el="equip-body"]');
     this.resultOverlayEl = this.query('[data-el="result-overlay"]');
     this.resultTitleEl = this.query('[data-el="result-title"]');
     this.resultStatsEl = this.query('[data-el="result-stats"]');
@@ -373,6 +408,27 @@ export class BattleHud {
           this.controller.recordUiBlockedClick('hud-bottom-empty');
         }
       });
+    });
+
+    this.query('[data-el="equip-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openEquipmentModal();
+    });
+    this.equipStripEl.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openEquipmentModal();
+    });
+    this.query('[data-el="route-equip-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openEquipmentModal();
+    });
+    this.query('[data-el="shop-equip-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openEquipmentModal();
+    });
+    this.query('[data-el="close-equip-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.resumeBattle();
     });
 
     this.query('[data-el="codex-btn"]').addEventListener('pointerdown', (e) => {
@@ -516,6 +572,17 @@ export class BattleHud {
     this.shieldNumEl.textContent = `${snap.shield} / ${snap.maxShield}`;
     this.goldNumEl.textContent = `${snap.gold}G`;
 
+    const slotIcons = EQUIPMENT_SLOTS.map((slot) => {
+      const id = snap.equipped[slot];
+      const def = id ? EQUIPMENT_CATALOG[id] : null;
+      return `<span class="eq-mini ${def && !def.isStarter ? 'upgraded' : ''}" title="${EQUIPMENT_SLOT_LABELS_KO[slot]}: ${def ? def.nameKo : '비어 있음'}">${def ? def.icon : '·'}</span>`;
+    }).join('');
+    const spBadge =
+      snap.computedStats.spellPower > 0
+        ? `<span class="eq-sp-tag">+${snap.computedStats.spellPower}</span>`
+        : '';
+    this.equipStripEl.innerHTML = `${slotIcons}${spBadge}`;
+
     this.roomBannerEl.textContent = snap.isBossRoom
       ? `👑 보스전 · ${snap.roomNameKo}`
       : `${snap.roomNameKo} · WAVE ${snap.waveNumber} / ${snap.totalWaves}`;
@@ -528,7 +595,7 @@ export class BattleHud {
 
     const wholeMana = Math.floor(snap.mana);
     this.manaLabelEl.textContent = `마나 ${wholeMana}/${snap.maxMana}`;
-    this.manaRegenEl.textContent = `+${snap.manaRegenPerSec.toFixed(1)}/s`;
+    this.manaRegenEl.textContent = `+${snap.manaRegenPerSec.toFixed(2)}/s`;
     this.manaWarnEl.textContent = snap.manaShortageWarning ?? '';
     this.manaWarnEl.classList.toggle('visible', snap.manaShortageWarning !== null);
 
@@ -605,15 +672,18 @@ export class BattleHud {
     this.routeOverlayEl.classList.toggle('visible', snap.overlay === 'route');
     this.shopOverlayEl.classList.toggle('visible', snap.overlay === 'shop');
     this.codexOverlayEl.classList.toggle('visible', snap.overlay === 'codex');
+    this.equipOverlayEl.classList.toggle('visible', snap.overlay === 'equipment');
     this.resultOverlayEl.classList.toggle('visible', snap.overlay === 'result');
 
-    const modalSig = `${snap.overlay}:${snap.gold}:${snap.hp}:${snap.deckDefinitionIds.length}:${snap.currentNodeId}:${snap.discoveredCombos.join(',')}:${snap.shopRemoveUsed}:${snap.shopHealUsed}`;
+    const equipSig = `${EQUIPMENT_SLOTS.map((s) => snap.equipped[s] ?? '').join(',')}|${snap.inventoryEquipmentIds.join(',')}|${snap.canSwapEquipment}|${snap.activeShopEquipment.map((e) => `${e.id}:${e.purchased}`).join(',')}`;
+    const modalSig = `${snap.overlay}:${snap.gold}:${snap.hp}:${snap.deckDefinitionIds.length}:${snap.currentNodeId}:${snap.discoveredCombos.join(',')}:${snap.shopRemoveUsed}:${snap.shopHealUsed}:${equipSig}`;
     if (modalSig !== this.lastModalSignature) {
       this.lastModalSignature = modalSig;
       if (snap.overlay === 'reward') this.renderRewardModal(snap);
       if (snap.overlay === 'route') this.renderRouteModal(snap);
       if (snap.overlay === 'shop') this.renderShopModal(snap);
       if (snap.overlay === 'codex') this.renderCodexModal(snap);
+      if (snap.overlay === 'equipment') this.renderEquipmentModal(snap);
       if (snap.overlay === 'result') this.renderResultModal(snap);
     }
   }
@@ -710,6 +780,32 @@ export class BattleHud {
     }
     this.shopBodyEl.appendChild(topRow);
 
+    if (snap.activeShopEquipment.length > 0) {
+      const eqRow = document.createElement('div');
+      eqRow.className = 'shop-equip-row';
+      for (const eq of snap.activeShopEquipment) {
+        const def = EQUIPMENT_CATALOG[eq.equipmentId];
+        if (!def) continue;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'reward-card equip-shop-card';
+        btn.disabled = eq.purchased || snap.gold < eq.price;
+        btn.dataset.hudInteractive = 'true';
+        btn.dataset.testid = `shop-buy-${eq.id}`;
+        btn.innerHTML = `
+          <span class="reward-badge">${eq.purchased ? '구매 완료' : `${EQUIPMENT_SLOT_LABELS_KO[def.slot]} · ${eq.price}G`}</span>
+          <strong>${def.icon} ${def.nameKo}</strong>
+          <span class="reward-desc">${def.shortDescKo}</span>
+        `;
+        btn.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          this.controller.buyShopEquipment(eq.id);
+        });
+        eqRow.appendChild(btn);
+      }
+      this.shopBodyEl.appendChild(eqRow);
+    }
+
     const services = document.createElement('div');
     services.className = 'shop-services';
 
@@ -754,6 +850,81 @@ export class BattleHud {
         : `<strong>??? (미발견)</strong><p>전투 중 연계를 발동하면 규칙이 기록됩니다.</p>`;
       this.codexListEl.appendChild(row);
     }
+  }
+
+  private renderEquipmentModal(snap: BattleHudSnapshot): void {
+    this.equipBodyEl.innerHTML = '';
+    const st = snap.computedStats;
+
+    const statsBar = document.createElement('div');
+    statsBar.className = 'equip-stats-bar';
+    statsBar.innerHTML = `
+      <div><span>주문 공격력</span><strong>+${st.spellPower}</strong></div>
+      <div><span>최대 실드</span><strong>${st.maxShield}</strong></div>
+      <div><span>마나 재생</span><strong>+${st.manaRegenPerSec.toFixed(2)}/s</strong></div>
+      <div><span>주문 범위</span><strong>${st.areaRadiusBonus >= 0 ? '+' : ''}${st.areaRadiusBonus.toFixed(2)}</strong></div>
+    `;
+    this.equipBodyEl.appendChild(statsBar);
+
+    const slotsGrid = document.createElement('div');
+    slotsGrid.className = 'equip-slots-grid';
+    for (const slot of EQUIPMENT_SLOTS) {
+      const equipId = snap.equipped[slot];
+      const def = equipId ? EQUIPMENT_CATALOG[equipId] : null;
+      const card = document.createElement('div');
+      card.className = `equip-slot-card ${def && !def.isStarter ? 'upgraded' : ''}`;
+      card.dataset.testid = `equip-slot-${slot}`;
+      card.innerHTML = `
+        <span class="equip-slot-label">${EQUIPMENT_SLOT_LABELS_KO[slot]}</span>
+        <strong class="equip-item-name">${def ? `${def.icon} ${def.nameKo}` : '— 비어 있음 —'}</strong>
+        <span class="equip-item-desc">${def ? def.shortDescKo : '상점에서 장비를 구입해 장착하세요'}</span>
+      `;
+      slotsGrid.appendChild(card);
+    }
+    this.equipBodyEl.appendChild(slotsGrid);
+
+    const bagSection = document.createElement('div');
+    bagSection.className = 'equip-bag-section';
+    const bagTitle = document.createElement('div');
+    bagTitle.className = 'equip-bag-header';
+    bagTitle.innerHTML = `
+      <span>보유 장비 가방 (${snap.inventoryEquipmentIds.length})</span>
+      <span class="equip-lock-note ${snap.canSwapEquipment ? 'unlocked' : ''}">
+        ${snap.canSwapEquipment ? '✓ 안전 구간 — 자유 교체 가능 (최대 실드는 다음 방 시작 시 반영)' : '🔒 전투 중 교체 불가 (방 사이 안전 구간에서 교체)'}
+      </span>
+    `;
+    bagSection.appendChild(bagTitle);
+
+    const bagList = document.createElement('div');
+    bagList.className = 'equip-bag-list';
+    if (snap.inventoryEquipmentIds.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'equip-bag-empty';
+      empty.textContent = '교체 대기 중인 장비가 없습니다.';
+      bagList.appendChild(empty);
+    } else {
+      snap.inventoryEquipmentIds.forEach((eqId, idx) => {
+        const def = EQUIPMENT_CATALOG[eqId];
+        if (!def) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'equip-bag-item';
+        btn.disabled = !snap.canSwapEquipment;
+        btn.dataset.hudInteractive = 'true';
+        btn.dataset.testid = `equip-bag-${eqId}-${idx}`;
+        btn.innerHTML = `
+          <span><strong>${def.icon} ${def.nameKo}</strong> (${EQUIPMENT_SLOT_LABELS_KO[def.slot]}) — ${def.shortDescKo}</span>
+          <span class="equip-swap-cta">${snap.canSwapEquipment ? '장착 교체' : '잠김'}</span>
+        `;
+        btn.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          this.controller.equipFromInventory(eqId);
+        });
+        bagList.appendChild(btn);
+      });
+    }
+    bagSection.appendChild(bagList);
+    this.equipBodyEl.appendChild(bagSection);
   }
 
   private renderResultModal(snap: BattleHudSnapshot): void {

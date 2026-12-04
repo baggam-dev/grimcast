@@ -3,6 +3,16 @@ import {
   getStarterDeckDefinitionIds,
 } from '../cards/CardCatalog.ts';
 import {
+  EQUIPMENT_CATALOG,
+  SHOP_EQUIPMENT_POOL,
+  createStarterLoadout,
+  type EquipmentSlot,
+} from '../equipment/EquipmentCatalog.ts';
+import {
+  calculatePlayerStats,
+  type ComputedPlayerStats,
+} from '../equipment/StatCalculator.ts';
+import {
   DEFAULT_BALANCE_CONFIG,
   type BalanceConfig,
 } from './BalanceConfig.ts';
@@ -131,6 +141,13 @@ export interface ShopItem {
   purchased: boolean;
 }
 
+export interface ShopEquipmentItem {
+  readonly id: string;
+  readonly equipmentId: string;
+  readonly price: number;
+  purchased: boolean;
+}
+
 export interface RunTelemetryTotals {
   roomsCleared: number;
   cardsCast: number;
@@ -148,8 +165,8 @@ export const SHOP_HEAL_AMOUNT = 25;
 export const REST_HEAL_AMOUNT = 30;
 
 /**
- * Pure domain RunState managing the 8~12 min Stage C vertical slice run loop:
- * Route selection -> Combat -> Card Reward (incl. Duplicate Owned) -> Shop/Rest -> Boss -> Result.
+ * Pure domain RunState managing the run loop:
+ * Route selection -> Combat -> Card Reward -> Shop/Rest (incl. 4-slot Equipment) -> Boss -> Result.
  */
 export class RunState {
   public readonly seed: number;
@@ -160,6 +177,8 @@ export class RunState {
   public readonly maxHp: number;
   public gold = 50;
   public deckDefinitionIds: string[];
+  public equipped: Record<EquipmentSlot, string | null>;
+  public inventoryEquipmentIds: string[] = [];
 
   public currentNodeId: string = 'room_1';
   public readonly clearedNodeIds: string[] = [];
@@ -176,6 +195,7 @@ export class RunState {
 
   public activeRewards: RewardOption[] = [];
   public activeShopItems: ShopItem[] = [];
+  public activeShopEquipment: ShopEquipmentItem[] = [];
   public shopRemoveUsed = false;
   public shopHealUsed = false;
 
@@ -186,6 +206,11 @@ export class RunState {
     this.hp = this.config.maxHp;
     this.maxHp = this.config.maxHp;
     this.deckDefinitionIds = [...getStarterDeckDefinitionIds(this.config.starterDeckPreset)];
+    this.equipped = createStarterLoadout();
+  }
+
+  getComputedStats(): ComputedPlayerStats {
+    return calculatePlayerStats(this.config, this.equipped);
   }
 
   getNode(nodeId: string): RouteNode {
@@ -302,6 +327,21 @@ export class RunState {
       price: SHOP_CARD_PRICE,
       purchased: false,
     }));
+
+    const ownedSet = new Set<string>([
+      ...this.inventoryEquipmentIds,
+      ...Object.values(this.equipped).filter((id): id is string => id !== null),
+    ]);
+    const unownedEquip = SHOP_EQUIPMENT_POOL.filter((id) => !ownedSet.has(id));
+    const equipPool = unownedEquip.length >= 2 ? [...unownedEquip] : [...SHOP_EQUIPMENT_POOL];
+    this.rng.shuffle(equipPool);
+    this.activeShopEquipment = equipPool.slice(0, 2).map((equipmentId, idx) => ({
+      id: `shop-eq-${idx + 1}`,
+      equipmentId,
+      price: EQUIPMENT_CATALOG[equipmentId]?.price ?? 60,
+      purchased: false,
+    }));
+
     this.shopRemoveUsed = false;
     this.shopHealUsed = false;
   }
@@ -312,6 +352,49 @@ export class RunState {
     this.gold -= item.price;
     item.purchased = true;
     this.deckDefinitionIds.push(item.cardDefinitionId);
+    return true;
+  }
+
+  buyShopEquipment(shopEquipId: string): boolean {
+    const item = this.activeShopEquipment.find((i) => i.id === shopEquipId && !i.purchased);
+    if (!item || this.gold < item.price) return false;
+    const def = EQUIPMENT_CATALOG[item.equipmentId];
+    if (!def) return false;
+
+    this.gold -= item.price;
+    item.purchased = true;
+
+    const currentInSlot = this.equipped[def.slot];
+    const currentDef = currentInSlot ? EQUIPMENT_CATALOG[currentInSlot] : null;
+    // Auto-equip when slot is empty or holds starter gear; otherwise place in bag
+    if (!currentInSlot || currentDef?.isStarter) {
+      if (currentInSlot) {
+        this.inventoryEquipmentIds.push(currentInSlot);
+      }
+      this.equipped[def.slot] = def.id;
+    } else {
+      this.inventoryEquipmentIds.push(def.id);
+    }
+    return true;
+  }
+
+  /**
+   * Swaps an owned equipment item from the bag into its matching slot.
+   * Strictly permitted ONLY between rooms (safe transition / shop / route).
+   */
+  equipItem(equipmentId: string, isSafeBetweenRooms: boolean): boolean {
+    if (!isSafeBetweenRooms) return false;
+    const bagIdx = this.inventoryEquipmentIds.indexOf(equipmentId);
+    if (bagIdx === -1) return false;
+    const def = EQUIPMENT_CATALOG[equipmentId];
+    if (!def) return false;
+
+    this.inventoryEquipmentIds.splice(bagIdx, 1);
+    const prevId = this.equipped[def.slot];
+    if (prevId) {
+      this.inventoryEquipmentIds.push(prevId);
+    }
+    this.equipped[def.slot] = def.id;
     return true;
   }
 

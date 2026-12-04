@@ -654,7 +654,11 @@ export class DungeonScene {
     };
   }
 
-  syncGroundPreview(selection: SelectionState, hoverLogical: LogicalPos | null): void {
+  syncGroundPreview(
+    selection: SelectionState,
+    hoverLogical: LogicalPos | null,
+    areaRadiusBonus = 0,
+  ): void {
     const isGroundSkillshot =
       selection.kind === 'selected' &&
       (selection.definition.targetType === 'ground_area' ||
@@ -668,7 +672,7 @@ export class DungeonScene {
 
       const world = logicalToWorld(targetPos, this.projection.config);
       const radiusWorld = logicalRadiusToWorldRadius(
-        Math.max(0.18, selection.definition.areaRadius),
+        Math.max(0.16, selection.definition.areaRadius + areaRadiusBonus),
         this.projection.config,
       );
 
