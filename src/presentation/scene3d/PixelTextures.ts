@@ -1,0 +1,270 @@
+import * as THREE from 'three';
+
+function createPixelCanvas(width: number, height: number): {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+} {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Failed to create 2D context for pixel texture');
+  }
+  ctx.imageSmoothingEnabled = false;
+  return { canvas, ctx };
+}
+
+function finalizePixelTexture(
+  canvas: HTMLCanvasElement,
+  repeatX = 1,
+  repeatY = 1,
+): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  if (repeatX !== 1 || repeatY !== 1) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+  }
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createStoneFloorTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(32, 32);
+  // Deep blue-slate grout base
+  ctx.fillStyle = '#121726';
+  ctx.fillRect(0, 0, 32, 32);
+
+  const tiles = [
+    { x: 1, y: 1, w: 14, h: 14, c: '#263047', hi: '#34415e', lo: '#1b2234' },
+    { x: 17, y: 1, w: 14, h: 14, c: '#222b40', hi: '#303c57', lo: '#192030' },
+    { x: 1, y: 17, w: 14, h: 14, c: '#232c42', hi: '#323f5b', lo: '#181f30' },
+    { x: 17, y: 17, w: 14, h: 14, c: '#28324a', hi: '#374666', lo: '#1d2438' },
+  ];
+
+  for (const t of tiles) {
+    ctx.fillStyle = t.c;
+    ctx.fillRect(t.x, t.y, t.w, t.h);
+    // Top-left bevel highlight
+    ctx.fillStyle = t.hi;
+    ctx.fillRect(t.x, t.y, t.w, 1);
+    ctx.fillRect(t.x, t.y, 1, t.h);
+    // Bottom-right shadow
+    ctx.fillStyle = t.lo;
+    ctx.fillRect(t.x, t.y + t.h - 1, t.w, 1);
+    ctx.fillRect(t.x + t.w - 1, t.y, 1, t.h);
+    // Subtle stone speckles
+    ctx.fillStyle = t.hi;
+    ctx.fillRect(t.x + 3, t.y + 4, 2, 1);
+    ctx.fillRect(t.x + 9, t.y + 10, 1, 2);
+    ctx.fillStyle = t.lo;
+    ctx.fillRect(t.x + 6, t.y + 7, 3, 1);
+    ctx.fillRect(t.x + 11, t.y + 3, 1, 2);
+  }
+
+  return finalizePixelTexture(canvas, 6, 9);
+}
+
+export function createStoneWallTexture(repeatX = 2, repeatY = 2): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(32, 32);
+  ctx.fillStyle = '#0e1320';
+  ctx.fillRect(0, 0, 32, 32);
+
+  const rows = [
+    { y: 1, h: 7, offsets: [1, 17] },
+    { y: 9, h: 7, offsets: [9, 25, -7] },
+    { y: 17, h: 7, offsets: [1, 17] },
+    { y: 25, h: 6, offsets: [9, 25, -7] },
+  ];
+
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    for (const ox of row.offsets) {
+      const shade = (r + ox) % 2 === 0 ? '#27314a' : '#212a40';
+      ctx.fillStyle = shade;
+      ctx.fillRect(ox, row.y, 15, row.h);
+      ctx.fillStyle = '#364463';
+      ctx.fillRect(ox, row.y, 15, 1);
+      ctx.fillStyle = '#171d2e';
+      ctx.fillRect(ox, row.y + row.h - 1, 15, 1);
+      ctx.fillRect(ox + 5, row.y + 3, 2, 1);
+    }
+  }
+
+  return finalizePixelTexture(canvas, repeatX, repeatY);
+}
+
+export function createBannerTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(16, 32);
+  ctx.clearRect(0, 0, 16, 32);
+
+  // Dark gold rod
+  ctx.fillStyle = '#a87d36';
+  ctx.fillRect(1, 0, 14, 2);
+  // Crimson cloth body with swallowtail cut
+  ctx.fillStyle = '#731922';
+  ctx.fillRect(2, 2, 12, 25);
+  ctx.fillRect(2, 27, 4, 3);
+  ctx.fillRect(10, 27, 4, 3);
+  ctx.fillRect(2, 30, 2, 2);
+  ctx.fillRect(12, 30, 2, 2);
+
+  // Inner highlight
+  ctx.fillStyle = '#8f222d';
+  ctx.fillRect(4, 3, 8, 22);
+
+  // Gold border trim
+  ctx.fillStyle = '#c89b44';
+  ctx.fillRect(3, 3, 1, 23);
+  ctx.fillRect(12, 3, 1, 23);
+  ctx.fillRect(3, 3, 10, 1);
+
+  // Golden arcane cross sigil
+  ctx.fillStyle = '#e5bc64';
+  ctx.fillRect(7, 9, 2, 10);
+  ctx.fillRect(5, 13, 6, 2);
+  ctx.fillRect(6, 11, 4, 1);
+  ctx.fillRect(6, 16, 4, 1);
+
+  return finalizePixelTexture(canvas);
+}
+
+/**
+ * Crisp 32x40 pixel-art Skeleton Warrior inspired by concept-07:
+ * clear bone silhouette, glowing amber eyes, iron sword & round cross-shield.
+ */
+export function createSkeletonSpriteTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(32, 40);
+  ctx.clearRect(0, 0, 32, 40);
+
+  const px = (x: number, y: number, w: number, h: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Dark outline helper behind body for readability against stone dungeon
+  px(12, 3, 8, 9, '#090b12'); // skull outline
+  px(11, 12, 10, 11, '#090b12'); // torso outline
+  px(11, 23, 10, 15, '#090b12'); // legs outline
+
+  // Skull
+  px(13, 4, 6, 6, '#e7dec8');
+  px(14, 3, 4, 1, '#f4eedd');
+  px(14, 10, 4, 2, '#c8bca2'); // jaw
+  // Glowing amber eyes
+  px(14, 6, 1, 2, '#ffae33');
+  px(17, 6, 1, 2, '#ffae33');
+  px(15, 8, 2, 1, '#261e1a'); // nasal cavity
+
+  // Ribcage & spine
+  px(15, 12, 2, 10, '#c8bca2');
+  px(12, 13, 8, 2, '#e7dec8');
+  px(13, 16, 6, 1, '#dfd4ba');
+  px(13, 18, 6, 1, '#c8bca2');
+  px(14, 20, 4, 2, '#b5a88d'); // pelvis
+
+  // Tattered dark cloak/loincloth
+  px(12, 21, 8, 4, '#362730');
+  px(13, 22, 6, 2, '#4c3542');
+
+  // Legs
+  px(12, 25, 2, 12, '#dfd4ba');
+  px(18, 25, 2, 12, '#c8bca2');
+  px(11, 36, 3, 2, '#9f937a'); // left foot
+  px(18, 36, 4, 2, '#9f937a'); // right foot
+
+  // Left arm holding upright iron sword
+  px(8, 14, 4, 2, '#dfd4ba');
+  px(7, 15, 2, 6, '#c8bca2');
+  // Sword blade + hilt
+  px(5, 5, 2, 12, '#9fb0c7');
+  px(6, 5, 1, 12, '#dce7f5');
+  px(4, 17, 5, 1, '#c89b44'); // crossguard
+  px(6, 18, 1, 3, '#5c3c24'); // grip
+
+  // Right arm & round iron-rimmed wooden shield
+  px(20, 14, 3, 2, '#c8bca2');
+  px(21, 14, 8, 12, '#090b12'); // shield outline
+  px(22, 15, 6, 10, '#6e492e'); // wood body
+  px(23, 16, 4, 8, '#875b39');
+  // Steel rim + cross emblem
+  px(22, 15, 6, 1, '#98a6b8');
+  px(22, 24, 6, 1, '#98a6b8');
+  px(22, 15, 1, 10, '#98a6b8');
+  px(27, 15, 1, 10, '#98a6b8');
+  px(24, 17, 2, 6, '#e5bc64');
+  px(23, 19, 4, 2, '#e5bc64');
+
+  return finalizePixelTexture(canvas);
+}
+
+export function createTorchFlameTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(16, 24);
+  ctx.clearRect(0, 0, 16, 24);
+
+  // Torch wooden handle & iron sconce
+  ctx.fillStyle = '#4e3322';
+  ctx.fillRect(7, 14, 2, 9);
+  ctx.fillStyle = '#2d3446';
+  ctx.fillRect(5, 12, 6, 3);
+
+  // Outer red-orange flame
+  ctx.fillStyle = '#d94816';
+  ctx.fillRect(5, 6, 6, 6);
+  ctx.fillRect(6, 3, 4, 4);
+  ctx.fillRect(7, 1, 2, 3);
+
+  // Mid orange-gold flame
+  ctx.fillStyle = '#ff8c1a';
+  ctx.fillRect(6, 6, 4, 6);
+  ctx.fillRect(7, 4, 2, 3);
+
+  // Bright yellow-white core
+  ctx.fillStyle = '#fff099';
+  ctx.fillRect(7, 8, 2, 4);
+
+  return finalizePixelTexture(canvas);
+}
+
+export function createRuneCircleTexture(hexColor: string): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(64, 64);
+  ctx.clearRect(0, 0, 64, 64);
+
+  const cx = 32;
+  const cy = 32;
+
+  // Outer crisp pixel ring
+  for (let y = 0; y < 64; y++) {
+    for (let x = 0; x < 64; x++) {
+      const dist = Math.hypot(x - cx + 0.5, y - cy + 0.5);
+      if (dist >= 27.5 && dist <= 30.5) {
+        ctx.fillStyle = hexColor;
+        ctx.fillRect(x, y, 1, 1);
+      } else if (dist >= 21 && dist <= 22.5) {
+        ctx.fillStyle = hexColor;
+        ctx.globalAlpha = 0.65;
+        ctx.fillRect(x, y, 1, 1);
+        ctx.globalAlpha = 1;
+      } else if (dist < 27.5) {
+        ctx.fillStyle = hexColor;
+        ctx.globalAlpha = 0.18;
+        ctx.fillRect(x, y, 1, 1);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
+  // Cardinal tick marks
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(31, 2, 2, 5);
+  ctx.fillRect(31, 57, 2, 5);
+  ctx.fillRect(2, 31, 5, 2);
+  ctx.fillRect(57, 31, 5, 2);
+
+  return finalizePixelTexture(canvas);
+}
