@@ -127,6 +127,7 @@ dungeon.renderer.setAnimationLoop(() => {
     snap.selection,
     snap.hoverLogical,
     snap.computedStats.areaRadiusBonus,
+    snap.computedStats.fusionRadiusBonus,
   );
   dungeon.render(dt);
 });

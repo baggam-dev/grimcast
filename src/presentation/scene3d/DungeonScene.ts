@@ -658,6 +658,7 @@ export class DungeonScene {
     selection: SelectionState,
     hoverLogical: LogicalPos | null,
     areaRadiusBonus = 0,
+    fusionRadiusBonus = 0,
   ): void {
     const isGroundSkillshot =
       selection.kind === 'selected' &&
@@ -671,8 +672,9 @@ export class DungeonScene {
           : hoverLogical ?? { x: 0, d: 0.55 };
 
       const world = logicalToWorld(targetPos, this.projection.config);
+      const extraFusion = selection.isFusion ? fusionRadiusBonus : 0;
       const radiusWorld = logicalRadiusToWorldRadius(
-        Math.max(0.16, selection.definition.areaRadius + areaRadiusBonus),
+        Math.max(0.16, selection.definition.areaRadius + areaRadiusBonus + extraFusion),
         this.projection.config,
       );
 

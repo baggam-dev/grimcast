@@ -191,6 +191,7 @@ const TORNADO_PULL_SPEED_PER_TICK = 0.85 / TICK_RATE;
 export class BattleState {
   public readonly config: BalanceConfig;
   public readonly stats: ComputedPlayerStats;
+  public readonly artifacts: ReadonlySet<string>;
   public readonly catalog: Readonly<Record<string, CardDefinition>>;
   public readonly rng: SeededRng;
   public readonly deck: DeckState;
@@ -236,6 +237,7 @@ export class BattleState {
   constructor(options?: {
     config?: BalanceConfig;
     stats?: ComputedPlayerStats;
+    artifactIds?: readonly string[];
     seed?: number;
     waves?: readonly WaveDefinition[];
     catalog?: Readonly<Record<string, CardDefinition>>;
@@ -244,6 +246,7 @@ export class BattleState {
   }) {
     this.config = options?.config ?? DEFAULT_BALANCE_CONFIG;
     this.stats = options?.stats ?? calculatePlayerStats(this.config, createStarterLoadout());
+    this.artifacts = new Set(options?.artifactIds ?? []);
     this.catalog = options?.catalog ?? STAGE_B_CARD_CATALOG;
     this.waves = options?.waves ?? STAGE_B_WAVES;
     this.rng = new SeededRng(options?.seed ?? 1337);
@@ -390,6 +393,9 @@ export class BattleState {
     this.cardsCast += 1;
     if (validation.isFusion) {
       this.fusionsCast += 1;
+      if (this.artifacts.has('fusion_conduit')) {
+        this.mana = Math.min(this.config.maxMana, this.mana + 1.0);
+      }
     }
 
     const def = validation.definition;
@@ -491,7 +497,11 @@ export class BattleState {
       return;
     }
 
-    this.discardCooldownTicks = Math.round(this.config.discardCooldownSec * TICK_RATE);
+    const cooldownMultiplier =
+      this.discardsUsed === 0 && this.artifacts.has('quick_satchel') ? 0.5 : 1.0;
+    this.discardCooldownTicks = Math.round(
+      this.config.discardCooldownSec * cooldownMultiplier * TICK_RATE,
+    );
     this.discardsUsed += 1;
     this.tickEvents.push({
       kind: 'discard_succeeded',
@@ -566,7 +576,7 @@ export class BattleState {
       if (effect.kind === 'shield_charge') {
         const restored = restorePlayerShield(
           this.vitals,
-          15 + this.stats.shieldRestoreBonus,
+          Math.max(3, 15 + this.stats.shieldRestoreBonus),
           this.stats.shieldCap,
         );
         this.tickEvents.push({
@@ -586,7 +596,7 @@ export class BattleState {
         this.reflectWindowTicks = REFLECT_WINDOW_TICKS;
         const restored = restorePlayerShield(
           this.vitals,
-          6 + this.stats.shieldRestoreBonus,
+          6 + Math.max(0, this.stats.shieldRestoreBonus),
           this.stats.shieldCap,
         );
         this.tickEvents.push({
@@ -633,13 +643,14 @@ export class BattleState {
       }
 
       if (effect.kind === 'inferno' && effect.fallbackPos) {
-        const radius = Math.max(0.24, 0.44 + radiusBonus);
+        const radius = Math.max(0.24, 0.44 + radiusBonus + this.stats.fusionRadiusBonus);
+        const dmg = Math.max(1, 34 + sp + this.stats.fusionDamageBonus);
         let totalDamage = 0;
         let hitCount = 0;
         for (const enemy of this.enemies) {
           if (!enemy.alive) continue;
           if (logicalGroundDistance(effect.fallbackPos, { x: enemy.x, d: enemy.d }) <= radius) {
-            const res = applyDamageToEnemy(enemy, 34 + sp);
+            const res = applyDamageToEnemy(enemy, dmg);
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             hitCount += 1;
@@ -674,7 +685,7 @@ export class BattleState {
         if (effect.kind === 'fireball') {
           const radius = Math.max(0.16, 0.24 + radiusBonus);
           if (primary && primary.alive) {
-            const res = applyDamageToEnemy(primary, 18 + sp);
+            const res = applyDamageToEnemy(primary, Math.max(1, 18 + sp));
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             if (res.killed) this.onEnemyKilled(primary);
@@ -683,7 +694,7 @@ export class BattleState {
             for (const other of this.enemies) {
               if (!other.alive || other.id === targetId) continue;
               if (logicalGroundDistance(impactPos, { x: other.x, d: other.d }) <= radius) {
-                const res = applyDamageToEnemy(other, 7 + splashSp);
+                const res = applyDamageToEnemy(other, Math.max(1, 7 + splashSp));
                 totalDamage += res.dealt;
                 this.totalDamageDealt += res.dealt;
                 splashHits += 1;
@@ -694,7 +705,7 @@ export class BattleState {
           }
         } else if (effect.kind === 'frost') {
           if (primary && primary.alive) {
-            const res = applyDamageToEnemy(primary, 10 + sp);
+            const res = applyDamageToEnemy(primary, Math.max(1, 10 + sp));
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             if (res.killed) {
@@ -745,14 +756,14 @@ export class BattleState {
           const primary = inRange[0];
           if (primary) {
             primaryEnemyId = primary.id;
-            const res = applyDamageToEnemy(primary, 18 + sp);
+            const res = applyDamageToEnemy(primary, Math.max(1, 18 + sp));
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             if (res.killed) this.onEnemyKilled(primary);
           }
           for (let j = 1; j < inRange.length; j++) {
             const other = inRange[j];
-            const res = applyDamageToEnemy(other, 7 + splashSp);
+            const res = applyDamageToEnemy(other, Math.max(1, 7 + splashSp));
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             hitCount += 1;
@@ -765,7 +776,7 @@ export class BattleState {
             if (!enemy.alive) continue;
             if (logicalGroundDistance(impactPos, { x: enemy.x, d: enemy.d }) <= radius) {
               if (primaryEnemyId === null) primaryEnemyId = enemy.id;
-              const res = applyDamageToEnemy(enemy, 10 + sp);
+              const res = applyDamageToEnemy(enemy, Math.max(1, 10 + sp));
               totalDamage += res.dealt;
               this.totalDamageDealt += res.dealt;
               hitCount += 1;
@@ -797,6 +808,9 @@ export class BattleState {
     if (ignitedZones.length === 0) return;
 
     this.ignitionsTriggered += ignitedZones.length;
+    if (this.roomStatus === 'active' && this.artifacts.has('ember_ward')) {
+      restorePlayerShield(this.vitals, 6 * ignitedZones.length, this.stats.shieldCap);
+    }
     for (const z of ignitedZones) {
       for (const enemy of this.enemies) {
         if (!enemy.alive) continue;
@@ -950,6 +964,13 @@ export class BattleState {
             p.reflected = true;
             p.d = 0.08;
             this.reflectionsTriggered += 1;
+            if (this.stats.reflectShieldRestore > 0) {
+              restorePlayerShield(
+                this.vitals,
+                this.stats.reflectShieldRestore,
+                this.stats.shieldCap,
+              );
+            }
             this.tickEvents.push({
               kind: 'projectile_reflected',
               tick: this.currentTick,

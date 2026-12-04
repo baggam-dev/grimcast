@@ -125,4 +125,132 @@ describe('Stage D-M1: 4-Slot Equipment & StatCalculator', () => {
     battle.stepTick();
     expect(battle.vitals.shield).toBe(29);
   });
+
+  it('D-M2: applies all 3 cursed equipment trade-offs (rift_grimoire, zealot_staff, backflow_ring)', () => {
+    const stats = calculatePlayerStats(DEFAULT_BALANCE_CONFIG, {
+      staff: 'zealot_staff', // -3 solo sp, +10 fusion dmg, +0.16 fusion radius
+      robe: 'cloth_robe',
+      grimoire: 'rift_grimoire', // +0.55 manaRegen, -12 maxShield -> 18
+      trinket: 'backflow_ring', // -5 shield_charge restore, +12 shield on reflect
+    });
+
+    expect(stats.maxShield).toBe(18);
+    expect(stats.manaRegenPerSec).toBe(1.55);
+    expect(stats.spellPower).toBe(-3);
+    expect(stats.fusionDamageBonus).toBe(10);
+    expect(stats.fusionRadiusBonus).toBe(0.16);
+    expect(stats.shieldRestoreBonus).toBe(-5);
+    expect(stats.reflectShieldRestore).toBe(12);
+
+    const wave: WaveDefinition[] = [
+      {
+        waveNumber: 1,
+        enemies: [
+          {
+            nameKo: '마법사',
+            archetype: 'mage',
+            x: 0,
+            d: 0.55,
+            maxHp: 60,
+            attackDamage: 12,
+            moveSpeedPerSec: 0,
+            windupSec: 3,
+          },
+        ],
+      },
+    ];
+    const battle = new BattleState({ seed: 5003, stats, waves: wave });
+    expect(battle.vitals.maxShield).toBe(18);
+
+    // Solo fireball deals 18 - 3 = 15 damage
+    battle.mana = 10;
+    battle.deck.handSlots[0] = { instanceId: 811, definitionId: 'fireball' };
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: { selectedInstanceIds: [811], target: { kind: 'ground', x: 0, d: 0.55 } },
+    });
+    for (let i = 0; i < 7; i++) battle.stepTick();
+    expect(battle.enemies[0].hp).toBe(60 - 15);
+
+    // Shield charge restores 15 - 5 = 10 shield
+    battle.vitals.shield = 2;
+    battle.deck.handSlots[1] = { instanceId: 812, definitionId: 'shield_charge' };
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: { selectedInstanceIds: [812], target: { kind: 'self' } },
+    });
+    battle.stepTick();
+    expect(battle.vitals.shield).toBe(12);
+
+    // Reflect triggers backflow_ring (+12 shield, clamped to maxShield 18)
+    battle.vitals.shield = 4;
+    battle.reflectWindowTicks = 20;
+    battle.enemyProjectiles.push({
+      id: 99,
+      originEnemyId: battle.enemies[0].id,
+      x: 0,
+      d: 0.05,
+      damage: 12,
+      speedPerTick: 0.03,
+      reflected: false,
+    });
+    battle.stepTick();
+    expect(battle.vitals.shield).toBe(16);
+  });
+
+  it('D-M2: triggers conditional artifacts (fusion_conduit, ember_ward, quick_satchel) while keeping hand max at 5', () => {
+    const wave: WaveDefinition[] = [
+      {
+        waveNumber: 1,
+        enemies: [
+          {
+            nameKo: '해골',
+            archetype: 'skeleton',
+            x: 0,
+            d: 0.55,
+            maxHp: 80,
+            attackDamage: 10,
+            moveSpeedPerSec: 0,
+            windupSec: 3,
+          },
+        ],
+      },
+    ];
+    const battle = new BattleState({
+      seed: 5004,
+      artifactIds: ['fusion_conduit', 'ember_ward', 'quick_satchel'],
+      waves: wave,
+    });
+
+    // 1) quick_satchel: first discard cooldown is 50% (1.5s = 45 ticks), second is 100% (90 ticks)
+    const firstCard = battle.deck.handSlots[0]!;
+    battle.enqueueCommand({ kind: 'discard', instanceId: firstCard.instanceId });
+    battle.stepTick();
+    // 1 tick elapsed after setting 45 ticks -> 44 ticks remaining
+    expect(battle.discardCooldownTicks).toBe(44);
+    for (let i = 0; i < 45; i++) battle.stepTick();
+    const secondCard = battle.deck.handSlots[0]!;
+    battle.enqueueCommand({ kind: 'discard', instanceId: secondCard.instanceId });
+    battle.stepTick();
+    expect(battle.discardCooldownTicks).toBe(89);
+
+    // 2) fusion_conduit: fusion cast (cost 4) immediately refunds +1 mana
+    battle.mana = 6;
+    battle.vitals.shield = 10;
+    battle.field.spawnZone('oil', { x: 0, d: 0.55 }, 0.32);
+    battle.deck.handSlots[0] = { instanceId: 901, definitionId: 'fireball' };
+    battle.deck.handSlots[4] = { instanceId: 905, definitionId: 'fireball' };
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: { selectedInstanceIds: [901, 905], target: { kind: 'ground', x: 0, d: 0.55 } },
+    });
+    battle.stepTick();
+    // 6 - 4 + 1 refund + 1/30 regen ~= 3.033
+    expect(battle.mana).toBeGreaterThanOrEqual(3.0);
+    expect(battle.deck.handSlots.length).toBe(5);
+
+    // 3) ember_ward: when Inferno ignites the oil pool, player restores +6 shield
+    for (let i = 0; i < 9; i++) battle.stepTick();
+    expect(battle.vitals.shield).toBe(16);
+  });
 });

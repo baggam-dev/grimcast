@@ -27,6 +27,9 @@ export interface EquipmentDefinition {
   readonly manaRegenBonus: number;
   readonly areaRadiusBonus: number;
   readonly shieldRestoreBonus: number;
+  readonly fusionDamageBonus?: number;
+  readonly fusionRadiusBonus?: number;
+  readonly reflectShieldRestore?: number;
   readonly shortDescKo: string;
 }
 
@@ -201,6 +204,53 @@ export const EQUIPMENT_CATALOG: Readonly<Record<string, EquipmentDefinition>> = 
     shieldRestoreBonus: 4,
     shortDescKo: '최대 실드 +10 · 실드 회복 +4',
   }),
+
+  // ---- Cursed Equipment (Stage D-M2: Boon + Penalty disclosed pre-equip) ----
+  rift_grimoire: Object.freeze({
+    id: 'rift_grimoire',
+    nameKo: '균열의 마도서',
+    slot: 'grimoire',
+    icon: '☠️',
+    price: 55,
+    isCursed: true,
+    spellPowerBonus: 0,
+    maxShieldBonus: -12,
+    manaRegenBonus: 0.55,
+    areaRadiusBonus: 0,
+    shieldRestoreBonus: 0,
+    shortDescKo: '저주: 마나 재생 +0.55/s / 최대 실드 -12',
+  }),
+  zealot_staff: Object.freeze({
+    id: 'zealot_staff',
+    nameKo: '광신도의 지팡이',
+    slot: 'staff',
+    icon: '🔱',
+    price: 60,
+    isCursed: true,
+    spellPowerBonus: -3,
+    maxShieldBonus: 0,
+    manaRegenBonus: 0,
+    areaRadiusBonus: 0,
+    shieldRestoreBonus: 0,
+    fusionDamageBonus: 10,
+    fusionRadiusBonus: 0.16,
+    shortDescKo: '저주: 합성 범위 +0.16·피해 +10 / 단독 위력 -3',
+  }),
+  backflow_ring: Object.freeze({
+    id: 'backflow_ring',
+    nameKo: '역류의 반지',
+    slot: 'trinket',
+    icon: '🌀',
+    price: 55,
+    isCursed: true,
+    spellPowerBonus: 0,
+    maxShieldBonus: 0,
+    manaRegenBonus: 0,
+    areaRadiusBonus: 0,
+    shieldRestoreBonus: -5,
+    reflectShieldRestore: 12,
+    shortDescKo: '저주: 반사 성공 시 실드 +12 / 실드 충전 -5',
+  }),
 });
 
 export const SHOP_EQUIPMENT_POOL: readonly string[] = Object.freeze([
@@ -213,6 +263,9 @@ export const SHOP_EQUIPMENT_POOL: readonly string[] = Object.freeze([
   'mana_charm',
   'ignition_signet',
   'bastion_brooch',
+  'rift_grimoire',
+  'zealot_staff',
+  'backflow_ring',
 ]);
 
 export function createStarterLoadout(): Record<EquipmentSlot, string | null> {

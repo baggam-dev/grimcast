@@ -15,6 +15,7 @@ import {
   TICK_RATE,
   type EnemyEntity,
 } from '../domain/enemies/EnemyStateMachine.ts';
+import type { ArtifactId } from '../domain/equipment/ArtifactCatalog.ts';
 import type {
   EquippedLoadout,
 } from '../domain/equipment/EquipmentCatalog.ts';
@@ -31,6 +32,7 @@ import {
   type RewardOption,
   type RouteNode,
   type RunTelemetryTotals,
+  type ShopArtifactItem,
   type ShopEquipmentItem,
   type ShopItem,
 } from '../domain/run/RunState.ts';
@@ -98,11 +100,13 @@ export interface BattleHudSnapshot {
   readonly deckDefinitionIds: readonly string[];
   readonly equipped: EquippedLoadout;
   readonly inventoryEquipmentIds: readonly string[];
+  readonly ownedArtifactIds: readonly ArtifactId[];
   readonly computedStats: ComputedPlayerStats;
   readonly canSwapEquipment: boolean;
   readonly activeRewards: readonly RewardOption[];
   readonly activeShopItems: readonly ShopItem[];
   readonly activeShopEquipment: readonly ShopEquipmentItem[];
+  readonly activeShopArtifact: ShopArtifactItem | null;
   readonly shopRemoveUsed: boolean;
   readonly shopHealUsed: boolean;
   readonly routeGraph: readonly RouteNode[];
@@ -211,11 +215,13 @@ export class BattleController {
       deckDefinitionIds: [...this.run.deckDefinitionIds],
       equipped: { ...this.run.equipped },
       inventoryEquipmentIds: [...this.run.inventoryEquipmentIds],
+      ownedArtifactIds: [...this.run.ownedArtifactIds],
       computedStats,
       canSwapEquipment: this.battle.roomStatus !== 'active',
       activeRewards: this.run.activeRewards,
       activeShopItems: this.run.activeShopItems,
       activeShopEquipment: this.run.activeShopEquipment,
+      activeShopArtifact: this.run.activeShopArtifact,
       shopRemoveUsed: this.run.shopRemoveUsed,
       shopHealUsed: this.run.shopHealUsed,
       routeGraph: STAGE_C_ROUTE_GRAPH,
@@ -650,6 +656,14 @@ export class BattleController {
     }
   }
 
+  buyShopArtifact(shopArtifactId: string): void {
+    if (this.run.buyShopArtifact(shopArtifactId)) {
+      this.sound.playShield();
+      this.statusMessage = '✨ 아티팩트 획득! 다음 전투부터 조건부 시너지가 발동합니다';
+      this.emitSnapshot();
+    }
+  }
+
   equipFromInventory(equipmentId: string): boolean {
     const isSafe = this.battle.roomStatus !== 'active';
     if (!this.run.equipItem(equipmentId, isSafe)) {
@@ -762,6 +776,7 @@ export class BattleController {
     this.battle = new BattleState({
       config: this.config,
       stats: this.run.getComputedStats(),
+      artifactIds: this.run.ownedArtifactIds,
       seed: this.runSeed + this.run.clearedNodeIds.length * 37,
       waves,
       deckDefinitionIds: this.run.deckDefinitionIds,

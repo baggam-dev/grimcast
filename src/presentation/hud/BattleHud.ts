@@ -9,6 +9,7 @@ import type {
   StartShieldMode,
   StarterDeckPreset,
 } from '../../domain/run/BalanceConfig.ts';
+import { ARTIFACT_CATALOG } from '../../domain/equipment/ArtifactCatalog.ts';
 import {
   EQUIPMENT_CATALOG,
   EQUIPMENT_SLOTS,
@@ -575,13 +576,24 @@ export class BattleHud {
     const slotIcons = EQUIPMENT_SLOTS.map((slot) => {
       const id = snap.equipped[slot];
       const def = id ? EQUIPMENT_CATALOG[id] : null;
-      return `<span class="eq-mini ${def && !def.isStarter ? 'upgraded' : ''}" title="${EQUIPMENT_SLOT_LABELS_KO[slot]}: ${def ? def.nameKo : '비어 있음'}">${def ? def.icon : '·'}</span>`;
+      const cls = def?.isCursed
+        ? 'cursed'
+        : def && !def.isStarter
+          ? 'upgraded'
+          : '';
+      return `<span class="eq-mini ${cls}" title="${EQUIPMENT_SLOT_LABELS_KO[slot]}: ${def ? def.nameKo : '비어 있음'}">${def ? def.icon : '·'}</span>`;
     }).join('');
+    const artIcons = snap.ownedArtifactIds
+      .map((id) => {
+        const a = ARTIFACT_CATALOG[id];
+        return `<span class="eq-mini artifact" title="${a.nameKo}: ${a.shortDescKo}">${a.icon}</span>`;
+      })
+      .join('');
     const spBadge =
-      snap.computedStats.spellPower > 0
-        ? `<span class="eq-sp-tag">+${snap.computedStats.spellPower}</span>`
+      snap.computedStats.spellPower !== 0
+        ? `<span class="eq-sp-tag">${snap.computedStats.spellPower > 0 ? `+${snap.computedStats.spellPower}` : snap.computedStats.spellPower}</span>`
         : '';
-    this.equipStripEl.innerHTML = `${slotIcons}${spBadge}`;
+    this.equipStripEl.innerHTML = `${slotIcons}${artIcons}${spBadge}`;
 
     this.roomBannerEl.textContent = snap.isBossRoom
       ? `👑 보스전 · ${snap.roomNameKo}`
@@ -675,7 +687,7 @@ export class BattleHud {
     this.equipOverlayEl.classList.toggle('visible', snap.overlay === 'equipment');
     this.resultOverlayEl.classList.toggle('visible', snap.overlay === 'result');
 
-    const equipSig = `${EQUIPMENT_SLOTS.map((s) => snap.equipped[s] ?? '').join(',')}|${snap.inventoryEquipmentIds.join(',')}|${snap.canSwapEquipment}|${snap.activeShopEquipment.map((e) => `${e.id}:${e.purchased}`).join(',')}`;
+    const equipSig = `${EQUIPMENT_SLOTS.map((s) => snap.equipped[s] ?? '').join(',')}|${snap.inventoryEquipmentIds.join(',')}|${snap.ownedArtifactIds.join(',')}|${snap.canSwapEquipment}|${snap.activeShopEquipment.map((e) => `${e.id}:${e.purchased}`).join(',')}|${snap.activeShopArtifact ? `${snap.activeShopArtifact.id}:${snap.activeShopArtifact.purchased}` : ''}`;
     const modalSig = `${snap.overlay}:${snap.gold}:${snap.hp}:${snap.deckDefinitionIds.length}:${snap.currentNodeId}:${snap.discoveredCombos.join(',')}:${snap.shopRemoveUsed}:${snap.shopHealUsed}:${equipSig}`;
     if (modalSig !== this.lastModalSignature) {
       this.lastModalSignature = modalSig;
@@ -780,7 +792,7 @@ export class BattleHud {
     }
     this.shopBodyEl.appendChild(topRow);
 
-    if (snap.activeShopEquipment.length > 0) {
+    if (snap.activeShopEquipment.length > 0 || snap.activeShopArtifact) {
       const eqRow = document.createElement('div');
       eqRow.className = 'shop-equip-row';
       for (const eq of snap.activeShopEquipment) {
@@ -788,12 +800,17 @@ export class BattleHud {
         if (!def) continue;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'reward-card equip-shop-card';
+        btn.className = `reward-card ${def.isCursed ? 'cursed-shop-card' : 'equip-shop-card'}`;
         btn.disabled = eq.purchased || snap.gold < eq.price;
         btn.dataset.hudInteractive = 'true';
         btn.dataset.testid = `shop-buy-${eq.id}`;
+        const badgeText = eq.purchased
+          ? '구매 완료'
+          : def.isCursed
+            ? `☠️ 저주 · ${EQUIPMENT_SLOT_LABELS_KO[def.slot]} · ${eq.price}G`
+            : `${EQUIPMENT_SLOT_LABELS_KO[def.slot]} · ${eq.price}G`;
         btn.innerHTML = `
-          <span class="reward-badge">${eq.purchased ? '구매 완료' : `${EQUIPMENT_SLOT_LABELS_KO[def.slot]} · ${eq.price}G`}</span>
+          <span class="reward-badge">${badgeText}</span>
           <strong>${def.icon} ${def.nameKo}</strong>
           <span class="reward-desc">${def.shortDescKo}</span>
         `;
@@ -803,6 +820,30 @@ export class BattleHud {
         });
         eqRow.appendChild(btn);
       }
+
+      if (snap.activeShopArtifact) {
+        const art = snap.activeShopArtifact;
+        const aDef = ARTIFACT_CATALOG[art.artifactId];
+        if (aDef) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'reward-card artifact-shop-card';
+          btn.disabled = art.purchased || snap.gold < art.price;
+          btn.dataset.hudInteractive = 'true';
+          btn.dataset.testid = `shop-buy-${art.id}`;
+          btn.innerHTML = `
+            <span class="reward-badge">${art.purchased ? '보유 중' : `✨ 아티팩트 · ${art.price}G`}</span>
+            <strong>${aDef.icon} ${aDef.nameKo}</strong>
+            <span class="reward-desc">${aDef.shortDescKo}</span>
+          `;
+          btn.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            this.controller.buyShopArtifact(art.id);
+          });
+          eqRow.appendChild(btn);
+        }
+      }
+
       this.shopBodyEl.appendChild(eqRow);
     }
 
@@ -859,7 +900,7 @@ export class BattleHud {
     const statsBar = document.createElement('div');
     statsBar.className = 'equip-stats-bar';
     statsBar.innerHTML = `
-      <div><span>주문 공격력</span><strong>+${st.spellPower}</strong></div>
+      <div><span>주문 공격력</span><strong>${st.spellPower >= 0 ? `+${st.spellPower}` : st.spellPower}</strong></div>
       <div><span>최대 실드</span><strong>${st.maxShield}</strong></div>
       <div><span>마나 재생</span><strong>+${st.manaRegenPerSec.toFixed(2)}/s</strong></div>
       <div><span>주문 범위</span><strong>${st.areaRadiusBonus >= 0 ? '+' : ''}${st.areaRadiusBonus.toFixed(2)}</strong></div>
@@ -872,16 +913,34 @@ export class BattleHud {
       const equipId = snap.equipped[slot];
       const def = equipId ? EQUIPMENT_CATALOG[equipId] : null;
       const card = document.createElement('div');
-      card.className = `equip-slot-card ${def && !def.isStarter ? 'upgraded' : ''}`;
+      const stateCls = def?.isCursed
+        ? 'cursed'
+        : def && !def.isStarter
+          ? 'upgraded'
+          : '';
+      card.className = `equip-slot-card ${stateCls}`;
       card.dataset.testid = `equip-slot-${slot}`;
       card.innerHTML = `
-        <span class="equip-slot-label">${EQUIPMENT_SLOT_LABELS_KO[slot]}</span>
+        <span class="equip-slot-label">${EQUIPMENT_SLOT_LABELS_KO[slot]}${def?.isCursed ? ' · ☠️ 저주' : ''}</span>
         <strong class="equip-item-name">${def ? `${def.icon} ${def.nameKo}` : '— 비어 있음 —'}</strong>
         <span class="equip-item-desc">${def ? def.shortDescKo : '상점에서 장비를 구입해 장착하세요'}</span>
       `;
       slotsGrid.appendChild(card);
     }
     this.equipBodyEl.appendChild(slotsGrid);
+
+    if (snap.ownedArtifactIds.length > 0) {
+      const artRow = document.createElement('div');
+      artRow.className = 'artifact-pill-row';
+      for (const id of snap.ownedArtifactIds) {
+        const a = ARTIFACT_CATALOG[id];
+        const pill = document.createElement('div');
+        pill.className = 'artifact-pill';
+        pill.innerHTML = `<strong>${a.icon} ${a.nameKo}</strong><span>${a.shortDescKo}</span>`;
+        artRow.appendChild(pill);
+      }
+      this.equipBodyEl.appendChild(artRow);
+    }
 
     const bagSection = document.createElement('div');
     bagSection.className = 'equip-bag-section';
@@ -908,7 +967,7 @@ export class BattleHud {
         if (!def) return;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'equip-bag-item';
+        btn.className = `equip-bag-item ${def.isCursed ? 'cursed' : ''}`;
         btn.disabled = !snap.canSwapEquipment;
         btn.dataset.hudInteractive = 'true';
         btn.dataset.testid = `equip-bag-${eqId}-${idx}`;

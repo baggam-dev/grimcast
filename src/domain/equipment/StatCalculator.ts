@@ -13,9 +13,12 @@ export interface ComputedPlayerStats {
   readonly manaRegenPerSec: number;
   readonly areaRadiusBonus: number;
   readonly shieldRestoreBonus: number;
+  readonly fusionDamageBonus: number;
+  readonly fusionRadiusBonus: number;
+  readonly reflectShieldRestore: number;
 }
 
-const MIN_SPELL_POWER = 0;
+const MIN_SPELL_POWER = -6;
 const MAX_SPELL_POWER = 50;
 const MIN_MAX_SHIELD = 10;
 const MAX_MAX_SHIELD = 120;
@@ -23,8 +26,11 @@ const MIN_MANA_REGEN = 0.3;
 const MAX_MANA_REGEN = 3.0;
 const MIN_AREA_BONUS = -0.1;
 const MAX_AREA_BONUS = 0.2;
-const MIN_SHIELD_RESTORE_BONUS = 0;
+const MIN_SHIELD_RESTORE_BONUS = -8;
 const MAX_SHIELD_RESTORE_BONUS = 25;
+const MAX_FUSION_DAMAGE_BONUS = 40;
+const MAX_FUSION_RADIUS_BONUS = 0.3;
+const MAX_REFLECT_SHIELD_RESTORE = 30;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -32,7 +38,7 @@ function clamp(value: number, min: number, max: number): number {
 
 /**
  * Pure deterministic StatCalculator:
- * Base BalanceConfig -> Equipped 4-slot Gear -> Hard Caps.
+ * Base BalanceConfig -> Equipped 4-slot Gear (incl. Cursed) -> Hard Caps.
  * Never mutates shared EquipmentDefinition records.
  */
 export function calculatePlayerStats(
@@ -45,6 +51,9 @@ export function calculatePlayerStats(
   let manaRegenPerSec = config.manaRegenPerSec;
   let areaRadiusBonus = 0;
   let shieldRestoreBonus = 0;
+  let fusionDamageBonus = 0;
+  let fusionRadiusBonus = 0;
+  let reflectShieldRestore = 0;
 
   for (const slot of EQUIPMENT_SLOTS) {
     const equipId = equipped[slot];
@@ -57,6 +66,9 @@ export function calculatePlayerStats(
     manaRegenPerSec += def.manaRegenBonus;
     areaRadiusBonus += def.areaRadiusBonus;
     shieldRestoreBonus += def.shieldRestoreBonus;
+    fusionDamageBonus += def.fusionDamageBonus ?? 0;
+    fusionRadiusBonus += def.fusionRadiusBonus ?? 0;
+    reflectShieldRestore += def.reflectShieldRestore ?? 0;
   }
 
   const finalSpellPower = Math.round(clamp(spellPower, MIN_SPELL_POWER, MAX_SPELL_POWER));
@@ -74,6 +86,9 @@ export function calculatePlayerStats(
   const finalShieldRestoreBonus = Math.round(
     clamp(shieldRestoreBonus, MIN_SHIELD_RESTORE_BONUS, MAX_SHIELD_RESTORE_BONUS),
   );
+  const finalFusionDamage = Math.round(clamp(fusionDamageBonus, 0, MAX_FUSION_DAMAGE_BONUS));
+  const finalFusionRadius = Number(clamp(fusionRadiusBonus, 0, MAX_FUSION_RADIUS_BONUS).toFixed(3));
+  const finalReflectShield = Math.round(clamp(reflectShieldRestore, 0, MAX_REFLECT_SHIELD_RESTORE));
 
   return Object.freeze({
     spellPower: finalSpellPower,
@@ -82,6 +97,9 @@ export function calculatePlayerStats(
     manaRegenPerSec: finalManaRegen,
     areaRadiusBonus: finalAreaBonus,
     shieldRestoreBonus: finalShieldRestoreBonus,
+    fusionDamageBonus: finalFusionDamage,
+    fusionRadiusBonus: finalFusionRadius,
+    reflectShieldRestore: finalReflectShield,
   });
 }
 

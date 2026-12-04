@@ -3,6 +3,11 @@ import {
   getStarterDeckDefinitionIds,
 } from '../cards/CardCatalog.ts';
 import {
+  ARTIFACT_CATALOG,
+  SHOP_ARTIFACT_POOL,
+  type ArtifactId,
+} from '../equipment/ArtifactCatalog.ts';
+import {
   EQUIPMENT_CATALOG,
   SHOP_EQUIPMENT_POOL,
   createStarterLoadout,
@@ -148,6 +153,13 @@ export interface ShopEquipmentItem {
   purchased: boolean;
 }
 
+export interface ShopArtifactItem {
+  readonly id: string;
+  readonly artifactId: ArtifactId;
+  readonly price: number;
+  purchased: boolean;
+}
+
 export interface RunTelemetryTotals {
   roomsCleared: number;
   cardsCast: number;
@@ -166,7 +178,7 @@ export const REST_HEAL_AMOUNT = 30;
 
 /**
  * Pure domain RunState managing the run loop:
- * Route selection -> Combat -> Card Reward -> Shop/Rest (incl. 4-slot Equipment) -> Boss -> Result.
+ * Route selection -> Combat -> Card Reward -> Shop/Rest (incl. 4-slot Equipment & Artifacts) -> Boss -> Result.
  */
 export class RunState {
   public readonly seed: number;
@@ -179,6 +191,7 @@ export class RunState {
   public deckDefinitionIds: string[];
   public equipped: Record<EquipmentSlot, string | null>;
   public inventoryEquipmentIds: string[] = [];
+  public ownedArtifactIds: ArtifactId[] = [];
 
   public currentNodeId: string = 'room_1';
   public readonly clearedNodeIds: string[] = [];
@@ -196,6 +209,7 @@ export class RunState {
   public activeRewards: RewardOption[] = [];
   public activeShopItems: ShopItem[] = [];
   public activeShopEquipment: ShopEquipmentItem[] = [];
+  public activeShopArtifact: ShopArtifactItem | null = null;
   public shopRemoveUsed = false;
   public shopHealUsed = false;
 
@@ -332,15 +346,45 @@ export class RunState {
       ...this.inventoryEquipmentIds,
       ...Object.values(this.equipped).filter((id): id is string => id !== null),
     ]);
-    const unownedEquip = SHOP_EQUIPMENT_POOL.filter((id) => !ownedSet.has(id));
-    const equipPool = unownedEquip.length >= 2 ? [...unownedEquip] : [...SHOP_EQUIPMENT_POOL];
-    this.rng.shuffle(equipPool);
-    this.activeShopEquipment = equipPool.slice(0, 2).map((equipmentId, idx) => ({
+    const unownedNormal = SHOP_EQUIPMENT_POOL.filter(
+      (id) => !ownedSet.has(id) && !EQUIPMENT_CATALOG[id]?.isCursed,
+    );
+    const unownedCursed = SHOP_EQUIPMENT_POOL.filter(
+      (id) => !ownedSet.has(id) && EQUIPMENT_CATALOG[id]?.isCursed,
+    );
+    this.rng.shuffle(unownedNormal);
+    this.rng.shuffle(unownedCursed);
+
+    const chosenEquip: string[] = [];
+    if (unownedNormal.length > 0) chosenEquip.push(unownedNormal[0]);
+    if (unownedCursed.length > 0) chosenEquip.push(unownedCursed[0]);
+    for (const fallback of SHOP_EQUIPMENT_POOL) {
+      if (chosenEquip.length >= 2) break;
+      if (!chosenEquip.includes(fallback)) chosenEquip.push(fallback);
+    }
+
+    this.activeShopEquipment = chosenEquip.slice(0, 2).map((equipmentId, idx) => ({
       id: `shop-eq-${idx + 1}`,
       equipmentId,
       price: EQUIPMENT_CATALOG[equipmentId]?.price ?? 60,
       purchased: false,
     }));
+
+    const unownedArtifacts = SHOP_ARTIFACT_POOL.filter(
+      (id) => !this.ownedArtifactIds.includes(id),
+    );
+    if (unownedArtifacts.length > 0) {
+      this.rng.shuffle(unownedArtifacts);
+      const artId = unownedArtifacts[0];
+      this.activeShopArtifact = {
+        id: 'shop-art-1',
+        artifactId: artId,
+        price: ARTIFACT_CATALOG[artId].price,
+        purchased: false,
+      };
+    } else {
+      this.activeShopArtifact = null;
+    }
 
     this.shopRemoveUsed = false;
     this.shopHealUsed = false;
@@ -375,6 +419,18 @@ export class RunState {
     } else {
       this.inventoryEquipmentIds.push(def.id);
     }
+    return true;
+  }
+
+  buyShopArtifact(shopArtifactId: string): boolean {
+    const item = this.activeShopArtifact;
+    if (!item || item.id !== shopArtifactId || item.purchased) return false;
+    if (this.gold < item.price) return false;
+    if (this.ownedArtifactIds.includes(item.artifactId)) return false;
+
+    this.gold -= item.price;
+    item.purchased = true;
+    this.ownedArtifactIds.push(item.artifactId);
     return true;
   }
 
