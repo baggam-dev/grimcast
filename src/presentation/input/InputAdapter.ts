@@ -9,6 +9,8 @@ export class InputAdapter {
   private readonly canvas: HTMLCanvasElement;
   private readonly dungeon: DungeonScene;
   private readonly controller: BattleController;
+  private lastPointerX: number | null = null;
+  private lastPointerY: number | null = null;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -20,65 +22,7 @@ export class InputAdapter {
     this.controller = controller;
   }
 
-  attach(): () => void {
-    const onPointerMove = (e: PointerEvent) => {
-      if (this.isBlockedByHud(e)) return;
-      const { ground, enemyId } = this.sampleBattlefield(e.clientX, e.clientY);
-      this.controller.handleBattlefieldHover(ground, enemyId);
-    };
-
-    const onPointerDown = (e: PointerEvent) => {
-      // Right-click cancels selection
-      if (e.button === 2) {
-        e.preventDefault();
-        this.controller.handleCancel();
-        return;
-      }
-      if (e.button !== 0 && e.pointerType === 'mouse') return;
-
-      // Strict UI click-through protection
-      if (this.isBlockedByHud(e)) {
-        this.controller.recordUiBlockedClick('canvas-guard');
-        return;
-      }
-
-      const { ground, enemyId } = this.sampleBattlefield(e.clientX, e.clientY);
-      this.controller.handleBattlefieldHover(ground, enemyId);
-      this.controller.handleBattlefieldTap(ground, enemyId);
-    };
-
-    const onContextMenu = (e: MouseEvent) => {
-      e.preventDefault();
-      this.controller.handleCancel();
-    };
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        this.controller.handleCancel();
-      }
-    };
-
-    this.canvas.addEventListener('pointermove', onPointerMove);
-    this.canvas.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('contextmenu', onContextMenu);
-    window.addEventListener('keydown', onKeyDown);
-
-    return () => {
-      this.canvas.removeEventListener('pointermove', onPointerMove);
-      this.canvas.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('contextmenu', onContextMenu);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }
-
-  private isBlockedByHud(e: PointerEvent): boolean {
-    const target = e.target;
-    if (!(target instanceof Element)) return true;
-    if (target.closest('[data-hud-interactive="true"]')) return true;
-    return target !== this.canvas;
-  }
-
-  private sampleBattlefield(clientX: number, clientY: number) {
+  sampleAtClientPoint(clientX: number, clientY: number) {
     const rect = this.canvas.getBoundingClientRect();
     const enemies = this.controller.getEnemies();
     const enemyId = this.dungeon.projection.pickEnemyAtScreenPoint(
@@ -95,5 +39,90 @@ export class InputAdapter {
       this.dungeon.camera,
     );
     return { ground, enemyId };
+  }
+
+  attach(): () => void {
+    const onWindowPointerMove = (e: PointerEvent) => {
+      this.lastPointerX = e.clientX;
+      this.lastPointerY = e.clientY;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      this.lastPointerX = e.clientX;
+      this.lastPointerY = e.clientY;
+      if (this.isBlockedByHud(e)) return;
+      const { ground, enemyId } = this.sampleAtClientPoint(e.clientX, e.clientY);
+      this.controller.handleBattlefieldHover(ground, enemyId);
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      this.lastPointerX = e.clientX;
+      this.lastPointerY = e.clientY;
+
+      // Right-click cancels selection
+      if (e.button === 2) {
+        e.preventDefault();
+        this.controller.handleCancel();
+        return;
+      }
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+
+      // Strict UI click-through protection
+      if (this.isBlockedByHud(e)) {
+        this.controller.recordUiBlockedClick('canvas-guard');
+        return;
+      }
+
+      const { ground, enemyId } = this.sampleAtClientPoint(e.clientX, e.clientY);
+      this.controller.handleBattlefieldHover(ground, enemyId);
+      this.controller.handleBattlefieldTap(ground, enemyId);
+    };
+
+    const onContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+      this.controller.handleCancel();
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === 'Escape') {
+        this.controller.handleCancel();
+        return;
+      }
+
+      if (e.key >= '1' && e.key <= '5') {
+        const slotIdx = Number(e.key) - 1;
+        this.controller.handleHandSlotHotkey(slotIdx);
+        if (this.lastPointerX !== null && this.lastPointerY !== null) {
+          const { ground, enemyId } = this.sampleAtClientPoint(
+            this.lastPointerX,
+            this.lastPointerY,
+          );
+          this.controller.handleBattlefieldHover(ground, enemyId);
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', onWindowPointerMove);
+    this.canvas.addEventListener('pointermove', onPointerMove);
+    this.canvas.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('contextmenu', onContextMenu);
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      window.removeEventListener('pointermove', onWindowPointerMove);
+      this.canvas.removeEventListener('pointermove', onPointerMove);
+      this.canvas.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('contextmenu', onContextMenu);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }
+
+  private isBlockedByHud(e: PointerEvent): boolean {
+    const target = e.target;
+    if (!(target instanceof Element)) return true;
+    if (target.closest('[data-hud-interactive="true"]')) return true;
+    return target !== this.canvas;
   }
 }

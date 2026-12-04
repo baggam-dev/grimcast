@@ -10,6 +10,10 @@ import {
   INITIAL_SELECTION_STATE,
   selectCardInHand,
 } from '../../src/domain/selection/SelectionStateMachine.ts';
+import {
+  SELF_CAST_ZONE_MAX_D,
+  isInSelfCastZone,
+} from '../../src/domain/spatial/BattleProjectionMath.ts';
 
 describe('Stage C Vertical Slice Rules (C-11)', () => {
   it('supports non-adjacent identical card fusion (Fireball slot 1 + slot 5 -> Inferno) and single-cost atomic consumption', () => {
@@ -225,5 +229,61 @@ describe('Stage C Vertical Slice Rules (C-11)', () => {
     const bossRes = run.completeCurrentCombatRoom(75);
     expect(bossRes.isRunVictory).toBe(true);
     expect(run.totals.roomsCleared).toBe(3);
+  });
+
+  it('C.5: resolves non-target ground skillshot Fireball (primary 18 + splash 7 + oil ignition) and Frost (AoE 10 + slow)', () => {
+    const wave: WaveDefinition[] = [
+      {
+        waveNumber: 1,
+        enemies: [
+          { nameKo: '해골A', archetype: 'skeleton', x: 0.0, d: 0.55, maxHp: 40, attackDamage: 10, moveSpeedPerSec: 0, windupSec: 3 },
+          { nameKo: '해골B', archetype: 'skeleton', x: 0.14, d: 0.55, maxHp: 40, attackDamage: 10, moveSpeedPerSec: 0, windupSec: 3 },
+          { nameKo: '해골C', archetype: 'skeleton', x: -0.75, d: 0.55, maxHp: 40, attackDamage: 10, moveSpeedPerSec: 0, windupSec: 3 },
+        ],
+      },
+    ];
+    const battle = new BattleState({ seed: 3051, waves: wave });
+    battle.mana = 10;
+    battle.deck.handSlots[0] = { instanceId: 501, definitionId: 'fireball' };
+    battle.deck.handSlots[1] = { instanceId: 502, definitionId: 'frost' };
+    battle.field.spawnZone('oil', { x: 0.05, d: 0.55 }, 0.32);
+
+    // Ground skillshot Fireball at (0.02, 0.55): hits A (18), splashes B (7), ignores far C, ignites Oil (+10 burst to A & B)
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: {
+        selectedInstanceIds: [501],
+        target: { kind: 'ground', x: 0.02, d: 0.55 },
+      },
+    });
+    for (let i = 0; i < 8; i++) battle.stepTick();
+
+    const [a, b, c] = battle.enemies;
+    expect(a.hp).toBeLessThanOrEqual(40 - 18 - 10);
+    expect(b.hp).toBeLessThanOrEqual(40 - 7 - 10);
+    expect(c.hp).toBe(40);
+    expect(battle.field.zones.some((z) => z.kind === 'fire')).toBe(true);
+
+    // Ground skillshot Frost at (-0.72, 0.55): hits C (10) and applies slow
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: {
+        selectedInstanceIds: [502],
+        target: { kind: 'ground', x: -0.72, d: 0.55 },
+      },
+    });
+    for (let i = 0; i < 5; i++) battle.stepTick();
+
+    expect(c.hp).toBe(30);
+    expect(c.slowRemainingTicks).toBeGreaterThan(0);
+    expect(c.slowFactor).toBeCloseTo(0.45, 2);
+  });
+
+  it('C.5: validates near-player front self-cast zone boundary (d <= SELF_CAST_ZONE_MAX_D)', () => {
+    expect(isInSelfCastZone({ x: 0, d: 0.1 })).toBe(true);
+    expect(isInSelfCastZone({ x: -0.6, d: SELF_CAST_ZONE_MAX_D })).toBe(true);
+    expect(isInSelfCastZone({ x: 0, d: SELF_CAST_ZONE_MAX_D + 0.05 })).toBe(false);
+    expect(isInSelfCastZone({ x: 0, d: 0.75 })).toBe(false);
+    expect(isInSelfCastZone(null)).toBe(false);
   });
 });

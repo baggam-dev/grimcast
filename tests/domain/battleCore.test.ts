@@ -61,7 +61,10 @@ describe('Stage B Pure Domain Combat Core (UT-01 ~ UT-15)', () => {
     const manaBefore = battle.mana;
     const card = battle.deck
       .getHandCards()
-      .find((c) => battle.catalog[c.definitionId].targetType === 'single_enemy')!;
+      .find((c) => {
+        const t = battle.catalog[c.definitionId].targetType;
+        return t === 'single_enemy' || t === 'enemy_or_ground';
+      })!;
 
     battle.enqueueCommand({
       kind: 'cast',

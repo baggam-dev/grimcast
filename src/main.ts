@@ -15,8 +15,8 @@ if (!canvas || !hudRoot) {
 const projection = new BattleProjection();
 const controller = new BattleController();
 const dungeon = new DungeonScene(canvas, projection);
-new BattleHud(hudRoot, controller);
 const input = new InputAdapter(canvas, dungeon, controller);
+new BattleHud(hudRoot, controller, (x, y) => input.sampleAtClientPoint(x, y));
 input.attach();
 
 controller.onBattleEvent((event) => {

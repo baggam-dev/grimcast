@@ -703,6 +703,72 @@ export class BattleState {
           splashHits,
           shieldRestored: 0,
         });
+      } else if (effect.target.kind === 'ground' && effect.fallbackPos) {
+        const impactPos = effect.fallbackPos;
+        let totalDamage = 0;
+        let hitCount = 0;
+        let primaryEnemyId: number | null = null;
+
+        if (effect.kind === 'fireball') {
+          const radius = 0.24;
+          const inRange = this.enemies
+            .filter(
+              (e) =>
+                e.alive && logicalGroundDistance(impactPos, { x: e.x, d: e.d }) <= radius,
+            )
+            .sort((a, b) => {
+              const da = logicalGroundDistance(impactPos, { x: a.x, d: a.d });
+              const db = logicalGroundDistance(impactPos, { x: b.x, d: b.d });
+              if (Math.abs(da - db) > 1e-6) return da - db;
+              return a.id - b.id;
+            });
+
+          const primary = inRange[0];
+          if (primary) {
+            primaryEnemyId = primary.id;
+            const res = applyDamageToEnemy(primary, 18);
+            totalDamage += res.dealt;
+            this.totalDamageDealt += res.dealt;
+            if (res.killed) this.onEnemyKilled(primary);
+          }
+          for (let j = 1; j < inRange.length; j++) {
+            const other = inRange[j];
+            const res = applyDamageToEnemy(other, 7);
+            totalDamage += res.dealt;
+            this.totalDamageDealt += res.dealt;
+            hitCount += 1;
+            if (res.killed) this.onEnemyKilled(other);
+          }
+          this.triggerOilIgnitionAt(impactPos, radius);
+        } else if (effect.kind === 'frost') {
+          const radius = 0.22;
+          for (const enemy of this.enemies) {
+            if (!enemy.alive) continue;
+            if (logicalGroundDistance(impactPos, { x: enemy.x, d: enemy.d }) <= radius) {
+              if (primaryEnemyId === null) primaryEnemyId = enemy.id;
+              const res = applyDamageToEnemy(enemy, 10);
+              totalDamage += res.dealt;
+              this.totalDamageDealt += res.dealt;
+              hitCount += 1;
+              if (res.killed) {
+                this.onEnemyKilled(enemy);
+              } else {
+                applySlowToEnemy(enemy, 0.45, Math.round(3.5 * TICK_RATE));
+              }
+            }
+          }
+        }
+
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: effect.kind,
+          enemyId: primaryEnemyId,
+          pos: impactPos,
+          damage: totalDamage,
+          splashHits: hitCount,
+          shieldRestored: 0,
+        });
       }
     }
   }

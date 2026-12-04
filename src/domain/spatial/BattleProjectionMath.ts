@@ -61,6 +61,17 @@ export function clampLogicalPos(pos: LogicalPos): LogicalPos {
 }
 
 /**
+ * Near-player front ground zone (d <= 0.42) used for dropping/clicking
+ * defensive self-cast barrier cards directly in front of the player,
+ * clearing the bottom hand dock on both desktop and mobile landscape.
+ */
+export const SELF_CAST_ZONE_MAX_D = 0.42;
+
+export function isInSelfCastZone(pos: LogicalPos | null): boolean {
+  return pos !== null && pos.d >= -0.05 && pos.d <= SELF_CAST_ZONE_MAX_D;
+}
+
+/**
  * Converts a logical spell area radius R (expressed in normalized lane half-width units)
  * to exact 3D world radius so the 3D floor ring visually matches domain hit math 1:1.
  */

@@ -68,11 +68,11 @@ async function main() {
       throw new Error(`Expected 360p pixel buffer height, got ${renderInfo.buffer.height}`);
     }
 
-    // 1) Non-adjacent Fusion (slot 1 + slot 5) + 3D Oil Zone + Mage [◎] telegraph
+    // 1) Non-adjacent Fusion via Number Keys (1 + 5) + 3D Oil Zone + Mage [◎] telegraph
     await page.evaluate(() => window.__GRIMCAST_DEBUG__.setupFusionDemo());
     await page.waitForTimeout(200);
-    await page.click('[data-testid="card-slot-1"]');
-    await page.click('[data-testid="card-slot-5"]');
+    await page.keyboard.press('1');
+    await page.keyboard.press('5');
     await page.waitForFunction(
       () => {
         const s = window.__GRIMCAST_DEBUG__.getSnapshot().selection;
@@ -98,6 +98,72 @@ async function main() {
       null,
       { timeout: 5000 },
     );
+
+    // 1b) C.5 Drag-and-drop Shield card onto Front Barrier Zone (d = 0.18)
+    await page.evaluate(() => {
+      const snap = window.__GRIMCAST_DEBUG__.getSnapshot();
+      // Ensure slot 2 has reflect_barrier and plenty of mana
+      window.__GRIMCAST_DEBUG__.setupFusionDemo();
+      const shieldSlotIdx = snap.handSlots.findIndex(
+        (c) => c && (c.definitionId === 'reflect_barrier' || c.definitionId === 'shield_charge'),
+      );
+      if (shieldSlotIdx === -1) {
+        // Fallback: no-op, next step selects slot 2
+      }
+    });
+    const shieldSlotSelector = await page.evaluate(() => {
+      const snap = window.__GRIMCAST_DEBUG__.getSnapshot();
+      const idx = snap.handSlots.findIndex(
+        (c) => c && (c.definitionId === 'reflect_barrier' || c.definitionId === 'shield_charge'),
+      );
+      return idx >= 0 ? `[data-testid="card-slot-${idx + 1}"]` : null;
+    });
+    if (shieldSlotSelector) {
+      const cardBox = await page.locator(shieldSlotSelector).boundingBox();
+      const frontZonePos = await page.evaluate(() =>
+        window.__GRIMCAST_DEBUG__.getGroundScreenPos(0.0, 0.32),
+      );
+      if (cardBox) {
+        const castsBefore = await page.evaluate(
+          () => window.__GRIMCAST_DEBUG__.getSnapshot().castCount,
+        );
+        await page.mouse.move(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(frontZonePos.x, frontZonePos.y, { steps: 10 });
+        await page.waitForTimeout(180);
+        await page.screenshot({ path: resolve(OUT_DIR, '01b-stage-c5-shield-front-zone.png') });
+        await page.mouse.up();
+        await page.waitForFunction(
+          (prev) => window.__GRIMCAST_DEBUG__.getSnapshot().castCount > prev,
+          castsBefore,
+          { timeout: 5000 },
+        );
+      }
+    }
+
+    // 1c) C.5 Drag-and-drop non-target Fireball skillshot onto ground (x = 0.15, d = 0.50)
+    const fireSlotBox = await page.locator('[data-testid="card-slot-1"]').boundingBox();
+    const skillshotPos = await page.evaluate(() =>
+      window.__GRIMCAST_DEBUG__.getGroundScreenPos(0.15, 0.5),
+    );
+    if (fireSlotBox) {
+      const castsBefore = await page.evaluate(
+        () => window.__GRIMCAST_DEBUG__.getSnapshot().castCount,
+      );
+      await page.mouse.move(
+        fireSlotBox.x + fireSlotBox.width / 2,
+        fireSlotBox.y + fireSlotBox.height / 2,
+      );
+      await page.mouse.down();
+      await page.mouse.move(skillshotPos.x, skillshotPos.y, { steps: 10 });
+      await page.waitForTimeout(120);
+      await page.mouse.up();
+      await page.waitForFunction(
+        (prev) => window.__GRIMCAST_DEBUG__.getSnapshot().castCount > prev,
+        castsBefore,
+        { timeout: 5000 },
+      );
+    }
 
     // 2) Clear Room 1 -> Reward Modal (with Duplicate Owned option)
     await page.evaluate(() => window.__GRIMCAST_DEBUG__.forceClearCurrentRoom());

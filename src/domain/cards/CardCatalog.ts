@@ -5,11 +5,11 @@ const FIREBALL_DEF: CardDefinition = Object.freeze({
   id: 'fireball',
   nameKo: '화염구',
   manaCost: 2,
-  targetType: 'single_enemy',
+  targetType: 'enemy_or_ground',
   areaRadius: 0.24,
   fusionResultId: 'inferno',
   effects: Object.freeze([Object.freeze({ kind: 'damage', value: 18 })]),
-  shortDescKo: '단일 18 + 소폭발 7',
+  shortDescKo: '화염 18 + 소폭발 7',
   theme: 'fire',
 });
 
@@ -28,13 +28,13 @@ const FROST_DEF: CardDefinition = Object.freeze({
   id: 'frost',
   nameKo: '서리',
   manaCost: 2,
-  targetType: 'single_enemy',
-  areaRadius: 0,
+  targetType: 'enemy_or_ground',
+  areaRadius: 0.22,
   effects: Object.freeze([
     Object.freeze({ kind: 'damage', value: 10 }),
     Object.freeze({ kind: 'slow', value: 0.45, durationSec: 3.5 }),
   ]),
-  shortDescKo: '피해 10 + 3.5초 둔화',
+  shortDescKo: '소범위 10 + 3.5초 둔화',
   theme: 'frost',
 });
 

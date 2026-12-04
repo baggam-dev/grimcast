@@ -224,45 +224,56 @@ body {
   border-color: var(--gold);
 }
 
-/* Middle Self-Cast Confirm Zone */
+/* Front-Zone Self-Cast Hint (non-blocking over 3D front barrier floor) */
 .hud-mid {
   flex: 1;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
+  padding-bottom: 12px;
   pointer-events: none;
 }
 
 .self-cast-zone {
   display: none;
-  pointer-events: auto;
-  cursor: pointer;
-  padding: 12px 24px;
+  pointer-events: none;
+  padding: 7px 18px;
   border-radius: 999px;
-  border: 2px solid #60c8ff;
-  background: radial-gradient(circle, rgba(36, 114, 214, 0.56), rgba(12, 24, 52, 0.88));
-  color: #eef8ff;
+  border: 1.5px solid rgba(96, 200, 255, 0.72);
+  background: rgba(10, 22, 48, 0.78);
+  color: #dff4ff;
   text-align: center;
   box-shadow:
-    0 0 24px rgba(56, 189, 248, 0.45),
-    inset 0 0 16px rgba(96, 200, 255, 0.35);
+    0 0 18px rgba(56, 189, 248, 0.35),
+    inset 0 0 12px rgba(96, 200, 255, 0.2);
+  transition: transform 110ms ease, border-color 110ms ease, box-shadow 110ms ease;
 }
 
 .self-cast-zone.visible {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
+}
+
+.self-cast-zone.in-zone {
+  transform: scale(1.05);
+  border-color: #a5f3fc;
+  background: radial-gradient(circle, rgba(14, 116, 144, 0.72), rgba(10, 24, 54, 0.9));
+  box-shadow:
+    0 0 28px rgba(103, 232, 249, 0.68),
+    inset 0 0 16px rgba(165, 243, 252, 0.42);
 }
 
 .self-cast-title {
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 800;
+  color: #7dd3fc;
 }
 
 .self-cast-sub {
-  font-size: 11px;
-  color: #bde6ff;
+  font-size: 10.5px;
+  color: #e0f2fe;
 }
 
 /* Bottom Hand Dock */
@@ -463,6 +474,78 @@ body {
 
 .spell-card.insufficient {
   opacity: 0.68;
+}
+
+.spell-card.dragging-source {
+  opacity: 0.35;
+  transform: scale(0.95);
+  border-style: dashed;
+}
+
+.card-hotkey {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(11, 15, 30, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  color: #cbd5e1;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Floating Drag Card Ghost */
+.drag-card-ghost {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  pointer-events: none;
+  width: 74px;
+  height: 66px;
+  border-radius: 8px;
+  border: 2px solid #ffd566;
+  background: linear-gradient(180deg, rgba(39, 34, 52, 0.94) 0%, rgba(17, 20, 35, 0.94) 100%);
+  color: var(--text-main);
+  padding: 8px 4px 4px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.72),
+    0 0 18px rgba(255, 213, 102, 0.45);
+  will-change: transform;
+}
+
+.drag-card-ghost.visible {
+  display: flex;
+}
+
+.drag-card-ghost.ready-zone {
+  border-color: #67e8f9;
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.72),
+    0 0 22px rgba(103, 232, 249, 0.75);
+}
+
+.drag-card-ghost.cancel-zone {
+  opacity: 0.55;
+  border-color: #ef4444;
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4);
+}
+
+.drag-card-ghost.fused {
+  border-color: #ff9f43;
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.78),
+    0 0 24px rgba(255, 130, 36, 0.85);
 }
 
 .card-cost {

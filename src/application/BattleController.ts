@@ -37,7 +37,10 @@ import {
   updateSelectionPreview,
   type SelectionState,
 } from '../domain/selection/SelectionStateMachine.ts';
-import type { LogicalPos } from '../domain/spatial/BattleProjectionMath.ts';
+import {
+  isInSelfCastZone,
+  type LogicalPos,
+} from '../domain/spatial/BattleProjectionMath.ts';
 import { SoundEffects } from '../infrastructure/SoundEffects.ts';
 import { TelemetryLogger } from '../infrastructure/TelemetryLogger.ts';
 
@@ -79,6 +82,7 @@ export interface BattleHudSnapshot {
   readonly basicBoltCooldownSec: number;
   readonly catalog: Readonly<Record<string, CardDefinition>>;
   readonly selection: SelectionState;
+  readonly isDraggingCard: boolean;
   readonly hoverLogical: LogicalPos | null;
   readonly hoverEnemyId: number | null;
   readonly statusMessage: string;
@@ -109,12 +113,13 @@ export class BattleController {
   private clock = new BattleClock();
   private battle!: BattleState;
   private selection: SelectionState = INITIAL_SELECTION_STATE;
+  private isDraggingCard = false;
 
   private overlay: OverlayMode = 'none';
   private isRunVictory = false;
   private hoverLogical: LogicalPos | null = null;
   private hoverEnemyId: number | null = null;
-  private statusMessage = '카드를 선택한 뒤 적 또는 바닥을 탭해 시전하세요';
+  private statusMessage = '카드를 드래그해 드롭하거나 숫자키(1~5)+클릭으로 시전하세요';
   private manaShortageWarning: string | null = null;
   private manaWarningTimerSec = 0;
 
@@ -183,6 +188,7 @@ export class BattleController {
       basicBoltCooldownSec: this.battle.basicBoltCooldownTicks / TICK_RATE,
       catalog: this.battle.catalog,
       selection: this.selection,
+      isDraggingCard: this.isDraggingCard,
       hoverLogical: this.hoverLogical,
       hoverEnemyId: this.hoverEnemyId,
       statusMessage: this.statusMessage,
@@ -251,7 +257,9 @@ export class BattleController {
 
   handleCardTap(instanceId: number): void {
     this.sound.unlock();
-    if (this.clock.isPaused() || this.battle.roomStatus !== 'active') return;
+    if (this.clock.isPaused() || this.battle.roomStatus !== 'active' || this.overlay !== 'none') {
+      return;
+    }
 
     const slotIdx = this.battle.deck.findHandSlotIndex(instanceId);
     if (slotIdx === -1) return;
@@ -278,26 +286,142 @@ export class BattleController {
     if (this.selection.kind === 'idle') {
       this.statusMessage = '선택 취소됨';
     } else {
-      const activeDef = this.selection.definition;
-      const shortage = Math.max(0, activeDef.manaCost - Math.floor(this.battle.mana));
-      if (shortage > 0) {
-        this.setManaShortage(`마나 ${shortage} 부족 (비용 ${activeDef.manaCost})`);
-      } else {
-        this.manaShortageWarning = null;
-      }
-
-      if (this.selection.isFusion) {
-        this.statusMessage = `★ 합성 준비: ${activeDef.nameKo} (비용 ${activeDef.manaCost}) — 바닥을 탭해 광역 시전`;
-      } else if (activeDef.targetType === 'self') {
-        this.statusMessage = `[${activeDef.nameKo}] 중앙 확인 존을 탭해 시전`;
-      } else if (activeDef.targetType === 'ground_area') {
-        this.statusMessage = `[${activeDef.nameKo}] 바닥을 탭해 범위 시전 (R=${activeDef.areaRadius.toFixed(2)})`;
-      } else {
-        this.statusMessage = `[${activeDef.nameKo}] 적을 탭해 시전 (동일 화염구 추가 선택 시 합성)`;
-      }
+      this.updateStatusForActiveSelection(false);
+      this.refreshSelectionPreviewFromHover();
     }
 
     this.emitSnapshot();
+  }
+
+  handleHandSlotHotkey(slotIndex: number): void {
+    if (this.clock.isPaused() || this.battle.roomStatus !== 'active' || this.overlay !== 'none') {
+      return;
+    }
+    if (slotIndex < 0 || slotIndex >= this.battle.deck.handSlots.length) return;
+    const card = this.battle.deck.handSlots[slotIndex];
+    if (!card) return;
+    this.handleCardTap(card.instanceId);
+  }
+
+  beginCardDrag(instanceId: number): boolean {
+    this.sound.unlock();
+    if (this.clock.isPaused() || this.battle.roomStatus !== 'active' || this.overlay !== 'none') {
+      return false;
+    }
+
+    const slotIdx = this.battle.deck.findHandSlotIndex(instanceId);
+    if (slotIdx === -1) return false;
+    const instance = this.battle.deck.handSlots[slotIdx]!;
+    const def = this.battle.catalog[instance.definitionId];
+    if (!def) return false;
+
+    const keepFusion =
+      this.selection.kind === 'selected' &&
+      this.selection.isFusion &&
+      this.selection.selectedInstanceIds.includes(instanceId);
+
+    if (!keepFusion) {
+      this.selection = {
+        kind: 'selected',
+        instanceId: instance.instanceId,
+        selectedInstanceIds: [instance.instanceId],
+        definition: def,
+        isFusion: false,
+        previewTarget: null,
+      };
+    }
+
+    this.isDraggingCard = true;
+    this.sound.playSelect();
+    this.updateStatusForActiveSelection(true);
+    this.refreshSelectionPreviewFromHover();
+    this.emitSnapshot();
+    return true;
+  }
+
+  endCardDragCancel(reasonMessage = '드래그 취소됨'): void {
+    if (!this.isDraggingCard && this.selection.kind === 'idle') return;
+    this.isDraggingCard = false;
+    this.selection = INITIAL_SELECTION_STATE;
+    this.statusMessage = reasonMessage;
+    this.emitSnapshot();
+  }
+
+  commitCardDrag(groundLogical: LogicalPos | null, enemyId: number | null): boolean {
+    this.isDraggingCard = false;
+    if (this.clock.isPaused() || this.battle.roomStatus !== 'active' || this.overlay !== 'none') {
+      this.selection = INITIAL_SELECTION_STATE;
+      this.emitSnapshot();
+      return false;
+    }
+    return this.tryCastSelectedAt(groundLogical, enemyId, true);
+  }
+
+  private updateStatusForActiveSelection(isDrag: boolean): void {
+    if (this.selection.kind !== 'selected') return;
+    const activeDef = this.selection.definition;
+    const shortage = Math.max(0, activeDef.manaCost - Math.floor(this.battle.mana));
+    if (shortage > 0) {
+      this.setManaShortage(`마나 ${shortage} 부족 (비용 ${activeDef.manaCost})`);
+    } else {
+      this.manaShortageWarning = null;
+    }
+
+    if (this.selection.isFusion) {
+      this.statusMessage = isDrag
+        ? `★ 합성 드래그: ${activeDef.nameKo} (비용 ${activeDef.manaCost}) — 바닥에 드롭해 광역 시전`
+        : `★ 합성 준비: ${activeDef.nameKo} (비용 ${activeDef.manaCost}) — 바닥을 클릭/드롭해 광역 시전`;
+    } else if (activeDef.targetType === 'self') {
+      this.statusMessage = isDrag
+        ? `[${activeDef.nameKo}] 내 바로 앞쪽 파란 방어 영역에 드롭하세요`
+        : `[${activeDef.nameKo}] 내 바로 앞쪽 파란 방어 영역을 클릭/드롭해 시전`;
+    } else if (activeDef.targetType === 'ground_area' || activeDef.targetType === 'enemy_or_ground') {
+      this.statusMessage = isDrag
+        ? `[${activeDef.nameKo}] 원하는 바닥 지점에 드롭해 시전 (R=${activeDef.areaRadius.toFixed(2)})`
+        : `[${activeDef.nameKo}] 원하는 바닥 지점을 클릭해 시전 (R=${activeDef.areaRadius.toFixed(2)})`;
+    } else {
+      this.statusMessage = `[${activeDef.nameKo}] 적을 클릭해 시전`;
+    }
+  }
+
+  private refreshSelectionPreviewFromHover(): void {
+    if (this.selection.kind !== 'selected') return;
+    const targetType = this.selection.definition.targetType;
+    const preview = this.resolveTargetForSelection(
+      targetType,
+      this.hoverLogical,
+      this.hoverEnemyId,
+    );
+    this.selection = updateSelectionPreview(this.selection, preview);
+  }
+
+  private resolveTargetForSelection(
+    targetType: CardDefinition['targetType'],
+    groundLogical: LogicalPos | null,
+    enemyId: number | null,
+  ): CastTarget | null {
+    if (targetType === 'single_enemy') {
+      return enemyId !== null ? { kind: 'enemy', enemyId } : null;
+    }
+    if (targetType === 'ground_area') {
+      return groundLogical !== null
+        ? { kind: 'ground', x: groundLogical.x, d: groundLogical.d }
+        : null;
+    }
+    if (targetType === 'enemy_or_ground') {
+      if (groundLogical !== null) {
+        return { kind: 'ground', x: groundLogical.x, d: groundLogical.d };
+      }
+      if (enemyId !== null) {
+        const enemy = this.battle.enemies.find((e) => e.id === enemyId && e.alive);
+        if (enemy) return { kind: 'ground', x: enemy.x, d: enemy.d };
+      }
+      return null;
+    }
+    if (targetType === 'self') {
+      return isInSelfCastZone(groundLogical) ? { kind: 'self' } : null;
+    }
+    return null;
   }
 
   handleDiscardSelected(): void {
@@ -318,6 +442,7 @@ export class BattleController {
     const instanceId = this.selection.instanceId;
     this.battle.enqueueCommand({ kind: 'discard', instanceId });
     this.selection = INITIAL_SELECTION_STATE;
+    this.isDraggingCard = false;
     this.emitSnapshot();
   }
 
@@ -337,7 +462,8 @@ export class BattleController {
       this.resumeBattle();
       return;
     }
-    if (this.selection.kind === 'idle') return;
+    if (this.selection.kind === 'idle' && !this.isDraggingCard) return;
+    this.isDraggingCard = false;
     this.selection = cancelSelection();
     this.statusMessage = '선택 취소됨';
     this.emitSnapshot();
@@ -348,16 +474,7 @@ export class BattleController {
     this.hoverEnemyId = enemyId;
 
     if (this.selection.kind === 'selected') {
-      const targetType = this.selection.definition.targetType;
-      let preview: CastTarget | null = null;
-      if (targetType === 'single_enemy' && enemyId !== null) {
-        preview = { kind: 'enemy', enemyId };
-      } else if (targetType === 'ground_area' && groundLogical !== null) {
-        preview = { kind: 'ground', x: groundLogical.x, d: groundLogical.d };
-      } else if (targetType === 'self') {
-        preview = { kind: 'self' };
-      }
-      this.selection = updateSelectionPreview(this.selection, preview);
+      this.refreshSelectionPreviewFromHover();
     }
 
     this.emitSnapshot();
@@ -365,22 +482,37 @@ export class BattleController {
 
   handleBattlefieldTap(groundLogical: LogicalPos | null, enemyId: number | null): boolean {
     this.sound.unlock();
-    if (this.clock.isPaused() || this.battle.roomStatus !== 'active') return false;
+    if (this.clock.isPaused() || this.battle.roomStatus !== 'active' || this.overlay !== 'none') {
+      return false;
+    }
+    return this.tryCastSelectedAt(groundLogical, enemyId, false);
+  }
+
+  private tryCastSelectedAt(
+    groundLogical: LogicalPos | null,
+    enemyId: number | null,
+    fromDrag: boolean,
+  ): boolean {
     if (this.selection.kind !== 'selected') return false;
 
     const def = this.selection.definition;
-    let target: CastTarget | null = null;
-    if (def.targetType === 'single_enemy') {
-      target = enemyId !== null ? { kind: 'enemy', enemyId } : null;
-    } else if (def.targetType === 'ground_area') {
-      target = groundLogical !== null ? { kind: 'ground', x: groundLogical.x, d: groundLogical.d } : null;
-    }
+    const target = this.resolveTargetForSelection(def.targetType, groundLogical, enemyId);
 
     if (!target) {
-      this.statusMessage =
-        def.targetType === 'ground_area'
-          ? '전장 바닥을 탭해 시전하세요 (자원 미소비)'
-          : '유효한 적을 탭하세요 (자원 미소비)';
+      if (def.targetType === 'self') {
+        this.statusMessage = fromDrag
+          ? '내 앞쪽 파란 방어 영역에 드롭해야 시전됩니다 (취소됨)'
+          : '내 앞쪽 파란 방어 영역을 클릭해 시전하세요 (자원 미소비)';
+      } else if (def.targetType === 'ground_area' || def.targetType === 'enemy_or_ground') {
+        this.statusMessage = fromDrag
+          ? '전장 바닥 위에 드롭해야 시전됩니다 (취소됨)'
+          : '전장 바닥을 클릭해 시전하세요 (자원 미소비)';
+      } else {
+        this.statusMessage = '유효한 적을 클릭하세요 (자원 미소비)';
+      }
+      if (fromDrag) {
+        this.selection = INITIAL_SELECTION_STATE;
+      }
       this.emitSnapshot();
       return false;
     }
@@ -388,6 +520,9 @@ export class BattleController {
     if (this.battle.mana < def.manaCost) {
       const shortage = Math.max(1, Math.ceil(def.manaCost - this.battle.mana));
       this.setManaShortage(`마나 ${shortage} 부족!`);
+      if (fromDrag) {
+        this.selection = INITIAL_SELECTION_STATE;
+      }
       this.emitSnapshot();
       return false;
     }
@@ -400,6 +535,7 @@ export class BattleController {
       },
     });
     this.selection = INITIAL_SELECTION_STATE;
+    this.isDraggingCard = false;
     this.emitSnapshot();
     return true;
   }

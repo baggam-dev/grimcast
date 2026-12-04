@@ -11,6 +11,8 @@ import {
 import type { FieldZone } from '../../domain/field/FieldEffectSystem.ts';
 import type { SelectionState } from '../../domain/selection/SelectionStateMachine.ts';
 import {
+  SELF_CAST_ZONE_MAX_D,
+  isInSelfCastZone,
   logicalRadiusToWorldRadius,
   logicalToWorld,
   type LogicalPos,
@@ -91,9 +93,13 @@ export class DungeonScene {
   private readonly aoePreviewGroup: THREE.Group;
   private readonly aoePreviewMesh: THREE.Mesh;
   private readonly aoePreviewMat: THREE.MeshBasicMaterial;
+  private readonly selfZoneGroup: THREE.Group;
+  private readonly selfZoneFillMat: THREE.MeshBasicMaterial;
+  private readonly selfZoneBorderMat: THREE.MeshBasicMaterial;
   private readonly oilRuneTex: THREE.CanvasTexture;
   private readonly windRuneTex: THREE.CanvasTexture;
   private readonly fireRuneTex: THREE.CanvasTexture;
+  private readonly frostRuneTex: THREE.CanvasTexture;
   private readonly meleeTelegraphTex: THREE.CanvasTexture;
   private readonly rangedTelegraphTex: THREE.CanvasTexture;
   private readonly skeletonTex: THREE.CanvasTexture;
@@ -132,6 +138,7 @@ export class DungeonScene {
     this.oilRuneTex = createRuneCircleTexture('#d4a24c');
     this.windRuneTex = createRuneCircleTexture('#5eead4');
     this.fireRuneTex = createRuneCircleTexture('#ff5e2b');
+    this.frostRuneTex = createRuneCircleTexture('#7dd3fc');
     this.meleeTelegraphTex = createTelegraphIconTexture();
     this.rangedTelegraphTex = createRangedTelegraphTexture();
     this.skeletonTex = createSkeletonSpriteTexture();
@@ -155,6 +162,45 @@ export class DungeonScene {
     this.aoePreviewGroup.position.y = 0.032;
     this.aoePreviewGroup.visible = false;
     this.scene.add(this.aoePreviewGroup);
+
+    // Near-player front barrier drop zone (d in [0.14, SELF_CAST_ZONE_MAX_D])
+    const nearPos = logicalToWorld({ x: 0, d: 0.14 }, this.projection.config);
+    const farPos = logicalToWorld({ x: 0, d: SELF_CAST_ZONE_MAX_D }, this.projection.config);
+    const zoneDepth = Math.abs(nearPos.worldZ - farPos.worldZ);
+    const zoneWidth = this.projection.config.laneHalfWidth * 1.95;
+    const zoneCenterZ = (nearPos.worldZ + farPos.worldZ) * 0.5;
+
+    this.selfZoneGroup = new THREE.Group();
+    this.selfZoneFillMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    });
+    const fillGeo = new THREE.PlaneGeometry(zoneWidth, zoneDepth);
+    fillGeo.rotateX(-Math.PI / 2);
+    const fillMesh = new THREE.Mesh(fillGeo, this.selfZoneFillMat);
+    fillMesh.position.set(0, 0.026, zoneCenterZ);
+    this.selfZoneGroup.add(fillMesh);
+
+    this.selfZoneBorderMat = new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+    const borderGeo = new THREE.PlaneGeometry(zoneWidth, 0.14);
+    borderGeo.rotateX(-Math.PI / 2);
+    const farBorder = new THREE.Mesh(borderGeo, this.selfZoneBorderMat);
+    farBorder.position.set(0, 0.03, farPos.worldZ);
+    this.selfZoneGroup.add(farBorder);
+
+    const nearBorder = new THREE.Mesh(borderGeo, this.selfZoneBorderMat);
+    nearBorder.position.set(0, 0.03, nearPos.worldZ);
+    this.selfZoneGroup.add(nearBorder);
+
+    this.selfZoneGroup.visible = false;
+    this.scene.add(this.selfZoneGroup);
 
     this.resize();
   }
@@ -609,10 +655,12 @@ export class DungeonScene {
   }
 
   syncGroundPreview(selection: SelectionState, hoverLogical: LogicalPos | null): void {
-    if (
+    const isGroundSkillshot =
       selection.kind === 'selected' &&
-      selection.definition.targetType === 'ground_area'
-    ) {
+      (selection.definition.targetType === 'ground_area' ||
+        selection.definition.targetType === 'enemy_or_ground');
+
+    if (isGroundSkillshot) {
       const targetPos: LogicalPos =
         selection.previewTarget?.kind === 'ground'
           ? { x: selection.previewTarget.x, d: selection.previewTarget.d }
@@ -620,7 +668,7 @@ export class DungeonScene {
 
       const world = logicalToWorld(targetPos, this.projection.config);
       const radiusWorld = logicalRadiusToWorldRadius(
-        selection.definition.areaRadius,
+        Math.max(0.18, selection.definition.areaRadius),
         this.projection.config,
       );
 
@@ -629,13 +677,26 @@ export class DungeonScene {
           ? this.windRuneTex
           : selection.definition.theme === 'fire'
             ? this.fireRuneTex
-            : this.oilRuneTex;
+            : selection.definition.theme === 'frost'
+              ? this.frostRuneTex
+              : this.oilRuneTex;
       this.aoePreviewMat.needsUpdate = true;
       this.aoePreviewGroup.position.set(world.worldX, 0.032, world.worldZ);
       this.aoePreviewMesh.scale.set(radiusWorld, 1, radiusWorld);
       this.aoePreviewGroup.visible = true;
+      this.selfZoneGroup.visible = false;
+    } else if (selection.kind === 'selected' && selection.definition.targetType === 'self') {
+      this.aoePreviewGroup.visible = false;
+      this.selfZoneGroup.visible = true;
+      const hovered = isInSelfCastZone(hoverLogical);
+      const pulse = 0.04 * Math.sin(this.elapsedSec * 7);
+      this.selfZoneFillMat.color.setHex(hovered ? 0x67e8f9 : 0x38bdf8);
+      this.selfZoneFillMat.opacity = hovered ? 0.38 + pulse : 0.16 + pulse * 0.5;
+      this.selfZoneBorderMat.color.setHex(hovered ? 0xe0f2fe : 0x7dd3fc);
+      this.selfZoneBorderMat.opacity = hovered ? 0.95 : 0.52;
     } else {
       this.aoePreviewGroup.visible = false;
+      this.selfZoneGroup.visible = false;
     }
   }
 

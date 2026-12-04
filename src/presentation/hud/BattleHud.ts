@@ -15,6 +15,17 @@ import {
   SHOP_REMOVE_PRICE,
   type ComboId,
 } from '../../domain/run/RunState.ts';
+import {
+  isInSelfCastZone,
+  type LogicalPos,
+} from '../../domain/spatial/BattleProjectionMath.ts';
+
+export type BattlefieldSampler = (
+  clientX: number,
+  clientY: number,
+) => { ground: LogicalPos | null; enemyId: number | null };
+
+const DRAG_THRESHOLD_PX = 10;
 
 function getCardSvg(theme: CardDefinition['theme']): string {
   switch (theme) {
@@ -34,8 +45,11 @@ function getCardSvg(theme: CardDefinition['theme']): string {
 export class BattleHud {
   private readonly root: HTMLElement;
   private readonly controller: BattleController;
+  private readonly sampleBattlefield: BattlefieldSampler;
 
   private vignetteEl!: HTMLElement;
+  private dragGhostEl!: HTMLElement;
+  private hudBottomEl!: HTMLElement;
   private hpFillEl!: HTMLElement;
   private hpNumEl!: HTMLElement;
   private shieldFillEl!: HTMLElement;
@@ -44,7 +58,7 @@ export class BattleHud {
   private roomBannerEl!: HTMLElement;
   private promptEl!: HTMLElement;
   private reflectBannerEl!: HTMLElement;
-  private selfCastZoneEl!: HTMLButtonElement;
+  private selfCastZoneEl!: HTMLElement;
   private selfCastSubEl!: HTMLElement;
   private fusionBannerEl!: HTMLElement;
   private manaLabelEl!: HTMLElement;
@@ -78,10 +92,16 @@ export class BattleHud {
   private unsubSnap: (() => void) | null = null;
   private unsubEvents: (() => void) | null = null;
   private vignetteTimeout: number | null = null;
+  private activeDragCleanup: (() => void) | null = null;
 
-  constructor(root: HTMLElement, controller: BattleController) {
+  constructor(
+    root: HTMLElement,
+    controller: BattleController,
+    sampleBattlefield?: BattlefieldSampler,
+  ) {
     this.root = root;
     this.controller = controller;
+    this.sampleBattlefield = sampleBattlefield ?? (() => ({ ground: null, enemyId: null }));
     this.draftConfig = { ...controller.getSnapshot().config };
     this.buildDom();
     this.unsubSnap = this.controller.subscribe((snap) => this.render(snap));
@@ -91,6 +111,7 @@ export class BattleHud {
   private buildDom(): void {
     this.root.innerHTML = `
       <div class="hit-vignette" data-el="vignette"></div>
+      <div class="drag-card-ghost" data-el="drag-ghost" data-testid="drag-ghost"></div>
 
       <header class="hud-top" data-hud-interactive="true">
         <div class="vitals-stack" data-hud-interactive="true">
@@ -128,19 +149,17 @@ export class BattleHud {
       </header>
 
       <div class="hud-mid">
-        <button
-          type="button"
+        <div
           class="self-cast-zone"
-          data-hud-interactive="true"
           data-testid="self-cast-zone"
           data-el="self-cast-zone"
         >
-          <span class="self-cast-title">✦ 자기 시전 확인 존 ✦</span>
-          <span class="self-cast-sub" data-el="self-cast-sub">여기를 탭하여 시전</span>
-        </button>
+          <span class="self-cast-title">🛡 전방 방어 영역</span>
+          <span class="self-cast-sub" data-el="self-cast-sub">내 바로 앞 파란 영역에 드롭 / 클릭하여 시전</span>
+        </div>
       </div>
 
-      <footer class="hud-bottom" data-hud-interactive="true" data-testid="hud-bottom">
+      <footer class="hud-bottom" data-el="hud-bottom" data-hud-interactive="true" data-testid="hud-bottom">
         <div class="fusion-banner" data-el="fusion-banner" data-testid="fusion-banner">
           ★ 합성 준비: 인페르노 (비용 4) ★
         </div>
@@ -309,6 +328,8 @@ export class BattleHud {
     `;
 
     this.vignetteEl = this.query('[data-el="vignette"]');
+    this.dragGhostEl = this.query('[data-el="drag-ghost"]');
+    this.hudBottomEl = this.query('[data-el="hud-bottom"]');
     this.hpFillEl = this.query('[data-el="hp-fill"]');
     this.hpNumEl = this.query('[data-el="hp-num"]');
     this.shieldFillEl = this.query('[data-el="shield-fill"]');
@@ -317,7 +338,7 @@ export class BattleHud {
     this.roomBannerEl = this.query('[data-el="room-banner"]');
     this.promptEl = this.query('[data-el="prompt"]');
     this.reflectBannerEl = this.query('[data-el="reflect-banner"]');
-    this.selfCastZoneEl = this.query('[data-el="self-cast-zone"]') as HTMLButtonElement;
+    this.selfCastZoneEl = this.query('[data-el="self-cast-zone"]');
     this.selfCastSubEl = this.query('[data-el="self-cast-sub"]');
     this.fusionBannerEl = this.query('[data-el="fusion-banner"]');
     this.manaLabelEl = this.query('[data-el="mana-label"]');
@@ -369,10 +390,6 @@ export class BattleHud {
       this.controller.openSettingsModal();
     });
 
-    this.selfCastZoneEl.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      this.controller.handleSelfCastZoneTap();
-    });
     this.discardBtnEl.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       this.controller.handleDiscardSelected();
@@ -572,9 +589,13 @@ export class BattleHud {
       snap.selection.kind === 'selected' &&
       snap.selection.definition.targetType === 'self' &&
       snap.overlay === 'none';
+    const inFrontZone = isSelfSelected && isInSelfCastZone(snap.hoverLogical);
     this.selfCastZoneEl.classList.toggle('visible', isSelfSelected);
+    this.selfCastZoneEl.classList.toggle('in-zone', inFrontZone);
     if (isSelfSelected && snap.selection.kind === 'selected') {
-      this.selfCastSubEl.textContent = `여기를 탭하여 ${snap.selection.definition.nameKo} 시전`;
+      this.selfCastSubEl.textContent = inFrontZone
+        ? `지금 놓거나 클릭하여 [${snap.selection.definition.nameKo}] 전개!`
+        : `내 바로 앞 파란 영역에 드롭/클릭해 [${snap.selection.definition.nameKo}] 시전`;
     }
 
     // Overlays visibility
@@ -749,6 +770,137 @@ export class BattleHud {
     `;
   }
 
+  private isPointInsideHandDock(clientX: number, clientY: number): boolean {
+    const rect = this.hudBottomEl.getBoundingClientRect();
+    return (
+      clientX >= rect.left - 8 &&
+      clientX <= rect.right + 8 &&
+      clientY >= rect.top - 4 &&
+      clientY <= rect.bottom + 8
+    );
+  }
+
+  private showDragGhost(def: CardDefinition, isFusion: boolean, x: number, y: number): void {
+    this.dragGhostEl.className = `drag-card-ghost visible theme-${def.theme}${isFusion ? ' fused' : ''}`;
+    this.dragGhostEl.innerHTML = `
+      <span class="card-cost">${def.manaCost}</span>
+      <span class="card-icon">${getCardSvg(def.theme)}</span>
+      <span class="card-name">${isFusion ? `★ ${def.nameKo}` : def.nameKo}</span>
+    `;
+    this.moveDragGhost(x, y);
+  }
+
+  private moveDragGhost(x: number, y: number): void {
+    this.dragGhostEl.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, -85%)`;
+  }
+
+  private hideDragGhost(): void {
+    this.dragGhostEl.className = 'drag-card-ghost';
+    this.dragGhostEl.innerHTML = '';
+  }
+
+  private startCardPointerInteraction(
+    e: PointerEvent,
+    instanceId: number,
+    cardEl: HTMLButtonElement,
+  ): void {
+    if (e.button === 2) {
+      this.controller.handleCancel();
+      return;
+    }
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+
+    this.activeDragCleanup?.();
+
+    const pointerId = e.pointerId;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let isDragging = false;
+    let activeDef: CardDefinition | null = null;
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      cardEl.classList.remove('dragging-source');
+      this.hideDragGhost();
+      if (this.activeDragCleanup === cleanup) {
+        this.activeDragCleanup = null;
+      }
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+
+      if (!isDragging) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD_PX) {
+          return;
+        }
+        if (!this.controller.beginCardDrag(instanceId)) {
+          cleanup();
+          return;
+        }
+        isDragging = true;
+        cardEl.classList.add('dragging-source');
+        const snap = this.controller.getSnapshot();
+        if (snap.selection.kind === 'selected') {
+          activeDef = snap.selection.definition;
+          this.showDragGhost(activeDef, snap.selection.isFusion, ev.clientX, ev.clientY);
+        }
+      }
+
+      this.moveDragGhost(ev.clientX, ev.clientY);
+
+      if (this.isPointInsideHandDock(ev.clientX, ev.clientY)) {
+        this.dragGhostEl.classList.add('cancel-zone');
+        this.dragGhostEl.classList.remove('ready-zone');
+        this.controller.handleBattlefieldHover(null, null);
+        return;
+      }
+
+      this.dragGhostEl.classList.remove('cancel-zone');
+      const { ground, enemyId } = this.sampleBattlefield(ev.clientX, ev.clientY);
+      this.controller.handleBattlefieldHover(ground, enemyId);
+
+      const isReady =
+        activeDef?.targetType === 'self'
+          ? isInSelfCastZone(ground)
+          : ground !== null || enemyId !== null;
+      this.dragGhostEl.classList.toggle('ready-zone', isReady);
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      cleanup();
+
+      if (!isDragging) {
+        this.controller.handleCardTap(instanceId);
+        return;
+      }
+
+      if (this.isPointInsideHandDock(ev.clientX, ev.clientY)) {
+        this.controller.endCardDragCancel('손패로 되돌려 취소됨');
+        return;
+      }
+
+      const { ground, enemyId } = this.sampleBattlefield(ev.clientX, ev.clientY);
+      this.controller.commitCardDrag(ground, enemyId);
+    };
+
+    const onCancel = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      cleanup();
+      if (isDragging) {
+        this.controller.endCardDragCancel();
+      }
+    };
+
+    this.activeDragCleanup = cleanup;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+  }
+
   private rebuildHandDom(snap: BattleHudSnapshot): void {
     this.cardsRowEl.innerHTML = '';
     snap.handSlots.forEach((card, slotIdx) => {
@@ -772,6 +924,7 @@ export class BattleHud {
       btn.dataset.instanceId = String(card.instanceId);
       btn.dataset.cardId = def.id;
       btn.innerHTML = `
+        <span class="card-hotkey">${slotIdx + 1}</span>
         <span class="card-cost">${def.manaCost}</span>
         <span class="card-icon">${getCardSvg(def.theme)}</span>
         <span class="card-name">${def.nameKo}</span>
@@ -779,13 +932,14 @@ export class BattleHud {
       `;
       btn.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
-        this.controller.handleCardTap(card.instanceId);
+        this.startCardPointerInteraction(e, card.instanceId, btn);
       });
       this.cardsRowEl.appendChild(btn);
     });
   }
 
   dispose(): void {
+    this.activeDragCleanup?.();
     this.unsubSnap?.();
     this.unsubEvents?.();
   }
