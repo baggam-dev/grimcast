@@ -120,14 +120,18 @@ dungeon.renderer.setAnimationLoop(() => {
   controller.stepFrame(dt);
   const snap = controller.getSnapshot();
   const b = controller.getBattleState();
-  dungeon.syncEnemies(b.enemies, snap.selection, snap.hoverEnemyId);
-  dungeon.syncFieldZones(b.field.zones);
-  dungeon.syncEnemyProjectiles(b.enemyProjectiles);
-  dungeon.syncGroundPreview(
-    snap.selection,
-    snap.hoverLogical,
-    snap.computedStats.areaRadiusBonus,
-    snap.computedStats.fusionRadiusBonus,
-  );
+  const inTitle = snap.overlay === 'title';
+  if (!inTitle) {
+    dungeon.syncEnemies(b.enemies, snap.selection, snap.hoverEnemyId);
+    dungeon.syncFieldZones(b.field.zones);
+    dungeon.syncEnemyProjectiles(b.enemyProjectiles);
+    dungeon.syncGroundPreview(
+      snap.selection,
+      snap.hoverLogical,
+      snap.computedStats.areaRadiusBonus,
+      snap.computedStats.fusionRadiusBonus,
+    );
+  }
+  dungeon.setTitleMode(inTitle);
   dungeon.render(dt);
 });

@@ -25,6 +25,7 @@ import {
   isInSelfCastZone,
   type LogicalPos,
 } from '../../domain/spatial/BattleProjectionMath.ts';
+import { PIXEL_ICONS, renderTitleLogoSvg } from './TitlePixelArt.ts';
 
 export type BattlefieldSampler = (
   clientX: number,
@@ -247,22 +248,67 @@ export class BattleHud {
         </div>
       </footer>
 
-      <!-- Main Title Screen Overlay (E-M1) -->
+      <!-- Main Title Screen Overlay (Concept B — Floating Pixel RPG Menu over 3D Rune Portal) -->
       <div class="title-overlay" data-el="title-overlay" data-testid="title-overlay" data-hud-interactive="true">
-        <div class="title-card" data-hud-interactive="true">
-          <div class="title-badge">FIRST-PERSON PIXEL DECKBUILDER</div>
-          <h1 class="title-logo">GRIMCAST</h1>
-          <p class="title-subtitle">도트 고정 1인칭 마법 덱빌딩 로그라이트</p>
-          <div class="title-save-box" data-el="title-save-box" data-testid="title-save-box"></div>
-          <div class="title-actions">
-            <button type="button" class="primary-btn title-continue-btn" data-el="title-continue-btn" data-testid="title-continue-btn" data-hud-interactive="true">▶ 저장된 런 이어하기</button>
-            <button type="button" class="primary-btn title-start-btn" data-el="title-start-btn" data-testid="title-start-btn" data-hud-interactive="true">⚔️ 던전 입장 (새 런)</button>
+        <div class="title-stage" data-hud-interactive="true">
+          <div class="title-hero">
+            ${renderTitleLogoSvg()}
+            <p class="title-subtitle">도트 고정 1인칭 마법 덱빌딩 로그라이트</p>
           </div>
-          <div class="title-util-row">
-            <button type="button" class="secondary-btn" data-el="title-guide-btn" data-testid="title-guide-btn" data-hud-interactive="true">📖 조작 가이드</button>
-            <button type="button" class="secondary-btn" data-el="title-settings-btn" data-testid="title-settings-btn" data-hud-interactive="true">🔊 사운드 / 설정</button>
+
+          <div class="title-menu-stack" data-hud-interactive="true">
+            <div class="title-continue-row" data-el="title-continue-row">
+              <button
+                type="button"
+                class="px-menu-bar continue-bar title-continue-btn"
+                data-el="title-continue-btn"
+                data-testid="title-continue-btn"
+                data-hud-interactive="true"
+              >
+                <span class="px-icon-slot">${PIXEL_ICONS.hourglass}</span>
+                <span class="px-menu-text">
+                  <strong>저장된 런 이어하기</strong>
+                  <span class="title-save-box" data-el="title-save-box" data-testid="title-save-box"></span>
+                </span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              class="px-menu-bar start-bar title-start-btn"
+              data-el="title-start-btn"
+              data-testid="title-start-btn"
+              data-hud-interactive="true"
+            >
+              <span class="px-icon-slot">${PIXEL_ICONS.staff}</span>
+              <span class="px-menu-text">
+                <strong data-el="title-start-label">던전 입장</strong>
+              </span>
+            </button>
+
+            <div class="title-icon-row">
+              <button
+                type="button"
+                class="px-icon-tile"
+                data-el="title-guide-btn"
+                data-testid="title-guide-btn"
+                data-hud-interactive="true"
+              >
+                <span class="px-tile-box">${PIXEL_ICONS.grimoire}</span>
+                <span class="px-tile-label">조작 가이드</span>
+              </button>
+              <button
+                type="button"
+                class="px-icon-tile"
+                data-el="title-settings-btn"
+                data-testid="title-settings-btn"
+                data-hud-interactive="true"
+              >
+                <span class="px-tile-box">${PIXEL_ICONS.audio}</span>
+                <span class="px-tile-label">사운드 / 설정</span>
+              </button>
+            </div>
           </div>
-          <div class="title-foot">PC 숫자키 1~5 · 드래그&amp;드롭 · 모바일 2탭 모두 지원</div>
         </div>
       </div>
 
@@ -900,7 +946,10 @@ export class BattleHud {
       const p = snap.savedRunPreview;
       this.titleContinueBtnEl.classList.toggle('visible', p !== null);
       this.titleSaveBoxEl.classList.toggle('visible', p !== null);
-      this.titleStartBtnEl.textContent = p !== null ? '⚔️ 새 런 시작' : '⚔️ 던전 입장';
+      const startLabel = this.titleStartBtnEl.querySelector<HTMLElement>('[data-el="title-start-label"]');
+      if (startLabel) {
+        startLabel.textContent = p !== null ? '새 런 시작' : '던전 입장';
+      }
       if (p) {
         const boundaryLabel =
           p.boundary === 'shop'
@@ -908,10 +957,7 @@ export class BattleHud {
             : p.boundary === 'reward'
               ? '전투 보상'
               : '경로 선택';
-        this.titleSaveBoxEl.innerHTML = `
-          <span class="title-save-label">💾 자동 저장됨 · ${p.roomNameKo} (${boundaryLabel})</span>
-          <span class="title-save-meta">HP ${p.hp}/${p.maxHp} · ${p.gold}G · 덱 ${p.deckSize}장 · ${p.roomsCleared}방 돌파${p.recoveredFromBackup ? ' · 백업 복구' : ''}</span>
-        `;
+        this.titleSaveBoxEl.textContent = `${p.roomNameKo} (${boundaryLabel}) · HP ${p.hp}/${p.maxHp} · ${p.gold}G · ${p.deckSize}장`;
       }
     }
 

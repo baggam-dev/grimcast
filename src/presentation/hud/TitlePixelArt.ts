@@ -1,0 +1,237 @@
+/**
+ * Crisp pixel-art SVG generators for the GRIMCAST Main Title Screen (Concept B).
+ * Uses strict integer pixel grids with shape-rendering="crispEdges" so icons and
+ * logo stay razor-sharp on both 1x and Retina displays.
+ */
+
+const GLYPHS: Record<string, string[]> = {
+  G: [
+    '.11111.',
+    '11...11',
+    '11.....',
+    '11..111',
+    '11...11',
+    '11...11',
+    '.11111.',
+  ],
+  R: [
+    '111111.',
+    '11...11',
+    '11...11',
+    '111111.',
+    '11..11.',
+    '11...11',
+    '11...11',
+  ],
+  I: [
+    '11111',
+    '..11.',
+    '..11.',
+    '..11.',
+    '..11.',
+    '..11.',
+    '11111',
+  ],
+  M: [
+    '11...11',
+    '111.111',
+    '1111111',
+    '11.1.11',
+    '11...11',
+    '11...11',
+    '11...11',
+  ],
+  C: [
+    '.11111.',
+    '11...11',
+    '11.....',
+    '11.....',
+    '11.....',
+    '11...11',
+    '.11111.',
+  ],
+  A: [
+    '..111..',
+    '.11.11.',
+    '11...11',
+    '1111111',
+    '11...11',
+    '11...11',
+    '11...11',
+  ],
+  S: [
+    '.11111.',
+    '11...11',
+    '11.....',
+    '.11111.',
+    '.....11',
+    '11...11',
+    '.11111.',
+  ],
+  T: [
+    '1111111',
+    '..111..',
+    '..111..',
+    '..111..',
+    '..111..',
+    '..111..',
+    '..111..',
+  ],
+};
+
+function drawFlameSprite(
+  ox: number,
+  oy: number,
+  outer: string,
+  mid: string,
+  core: string,
+): string {
+  const pixels: Array<[number, number, string]> = [
+    [2, 0, outer],
+    [1, 1, outer],
+    [2, 1, mid],
+    [3, 1, outer],
+    [0, 2, outer],
+    [1, 2, mid],
+    [2, 2, core],
+    [3, 2, mid],
+    [4, 2, outer],
+    [0, 3, outer],
+    [1, 3, mid],
+    [2, 3, core],
+    [3, 3, mid],
+    [4, 3, outer],
+    [1, 4, mid],
+    [2, 4, core],
+    [3, 4, mid],
+  ];
+  return pixels
+    .map(([x, y, c]) => `<rect x="${ox + x}" y="${oy + y}" width="1" height="1" fill="${c}"/>`)
+    .join('');
+}
+
+/**
+ * Renders the gothic silver-gold pixel-art GRIMCAST logo with wizard hat sigil,
+ * orange fire crest on the left, and cyan frost flame on the right.
+ */
+export function renderTitleLogoSvg(): string {
+  const letters = ['G', 'R', 'I', 'M', 'C', 'A', 'S', 'T'];
+  const startY = 8;
+  let cursorX = 3;
+
+  const outlineRects: string[] = [];
+  const fillRects: string[] = [];
+
+  // Metallic silver-gold beveled row colors
+  const rowColors = ['#fff7d6', '#f3e2b3', '#e2c98a', '#c9a966', '#9a7b45', '#7c6238', '#5c4627'];
+
+  for (const ch of letters) {
+    const grid = GLYPHS[ch];
+    const w = grid[0].length;
+    for (let r = 0; r < grid.length; r++) {
+      for (let c = 0; c < w; c++) {
+        if (grid[r][c] !== '1') continue;
+        const x = cursorX + c;
+        const y = startY + r;
+        // 1px dark outline + drop shadow
+        outlineRects.push(
+          `<rect x="${x - 1}" y="${y - 1}" width="3" height="3" fill="#090c17"/>`,
+          `<rect x="${x}" y="${y + 2}" width="1" height="1" fill="#05070e"/>`,
+        );
+        fillRects.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${rowColors[r]}"/>`);
+      }
+    }
+    cursorX += w + 1;
+  }
+
+  const totalW = cursorX + 2;
+  const totalH = 18;
+  const hatX = Math.floor(totalW / 2) - 4;
+
+  // Pixel wizard hat sigil above center
+  const wizardHat = [
+    `<rect x="${hatX + 3}" y="1" width="2" height="1" fill="#334155"/>`,
+    `<rect x="${hatX + 2}" y="2" width="4" height="1" fill="#475569"/>`,
+    `<rect x="${hatX + 2}" y="3" width="4" height="1" fill="#334155"/>`,
+    `<rect x="${hatX + 1}" y="4" width="6" height="1" fill="#f59e0b"/>`,
+    `<rect x="${hatX + 3}" y="4" width="2" height="1" fill="#fef08a"/>`,
+    `<rect x="${hatX}" y="5" width="8" height="1" fill="#1e293b"/>`,
+    `<rect x="${hatX + 1}" y="5" width="6" height="1" fill="#475569"/>`,
+  ].join('');
+
+  // Left fire flame (above G) + small ember (above I) + right frost flame (above T)
+  const fireLeft = drawFlameSprite(3, 3, '#ea580c', '#f59e0b', '#fef08a');
+  const emberMid = drawFlameSprite(18, 4, '#ea580c', '#fb923c', '#fef08a');
+  const frostRight = drawFlameSprite(totalW - 9, 3, '#0284c7', '#38bdf8', '#e0f2fe');
+
+  return `<svg class="title-logo-svg" viewBox="0 0 ${totalW} ${totalH}" shape-rendering="crispEdges" role="img" aria-label="GRIMCAST">
+    ${outlineRects.join('')}
+    ${fillRects.join('')}
+    ${wizardHat}
+    ${fireLeft}
+    ${emberMid}
+    ${frostRight}
+  </svg>`;
+}
+
+/**
+ * Crisp 16x16 pixel-art menu icons matching Concept B.
+ */
+export const PIXEL_ICONS = {
+  // Crossed arcane wand + pixel flame (Enter Dungeon)
+  staff: `<svg class="px-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="2" y="12" width="2" height="2" fill="#7c4a24"/>
+    <rect x="4" y="10" width="2" height="2" fill="#9a5b2c"/>
+    <rect x="6" y="8" width="2" height="2" fill="#b46c35"/>
+    <rect x="8" y="6" width="2" height="2" fill="#d97706"/>
+    <rect x="10" y="4" width="2" height="2" fill="#f59e0b"/>
+    <rect x="11" y="2" width="3" height="3" fill="#fef08a"/>
+    <rect x="12" y="3" width="1" height="1" fill="#ffffff"/>
+    <rect x="3" y="3" width="1" height="3" fill="#38bdf8"/>
+    <rect x="2" y="4" width="3" height="1" fill="#e0f2fe"/>
+    <rect x="11" y="10" width="2" height="3" fill="#ea580c"/>
+    <rect x="10" y="11" width="4" height="2" fill="#f97316"/>
+    <rect x="11" y="11" width="2" height="1" fill="#fef08a"/>
+  </svg>`,
+
+  // Glowing cyan-gold hourglass (Continue Run)
+  hourglass: `<svg class="px-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="3" y="1" width="10" height="2" fill="#e6bf6a"/>
+    <rect x="3" y="13" width="10" height="2" fill="#e6bf6a"/>
+    <rect x="4" y="3" width="8" height="3" fill="#1e3a5f"/>
+    <rect x="5" y="4" width="6" height="2" fill="#38bdf8"/>
+    <rect x="6" y="6" width="4" height="2" fill="#7dd3fc"/>
+    <rect x="7" y="7" width="2" height="2" fill="#e0f2fe"/>
+    <rect x="6" y="8" width="4" height="2" fill="#1e3a5f"/>
+    <rect x="4" y="10" width="8" height="3" fill="#1e3a5f"/>
+    <rect x="5" y="11" width="6" height="2" fill="#38bdf8"/>
+    <rect x="7" y="10" width="2" height="2" fill="#bae6fd"/>
+  </svg>`,
+
+  // Open pixel grimoire spellbook (Controls Guide)
+  grimoire: `<svg class="px-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="1" y="3" width="14" height="11" fill="#5c3317"/>
+    <rect x="2" y="4" width="5" height="9" fill="#f5e6c8"/>
+    <rect x="9" y="4" width="5" height="9" fill="#ead4ab"/>
+    <rect x="7" y="4" width="2" height="9" fill="#8b5a2b"/>
+    <rect x="3" y="6" width="3" height="1" fill="#7c5230"/>
+    <rect x="3" y="8" width="3" height="1" fill="#7c5230"/>
+    <rect x="3" y="10" width="2" height="1" fill="#7c5230"/>
+    <rect x="10" y="6" width="3" height="1" fill="#7c5230"/>
+    <rect x="10" y="8" width="3" height="1" fill="#38bdf8"/>
+    <rect x="10" y="10" width="2" height="1" fill="#7c5230"/>
+  </svg>`,
+
+  // Pixel speaker + sound waves + cog (Audio / Settings)
+  audio: `<svg class="px-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="2" y="6" width="3" height="4" fill="#cbd5e1"/>
+    <rect x="5" y="4" width="2" height="8" fill="#94a3b8"/>
+    <rect x="7" y="3" width="1" height="10" fill="#e2e8f0"/>
+    <rect x="10" y="5" width="1" height="6" fill="#4ade80"/>
+    <rect x="12" y="3" width="1" height="10" fill="#22c55e"/>
+    <rect x="10" y="11" width="4" height="4" fill="#64748b"/>
+    <rect x="11" y="10" width="2" height="6" fill="#94a3b8"/>
+    <rect x="9" y="12" width="6" height="2" fill="#94a3b8"/>
+    <rect x="11" y="12" width="2" height="2" fill="#0f172a"/>
+  </svg>`,
+} as const;

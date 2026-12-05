@@ -446,4 +446,230 @@ export function createBossLichSpriteTexture(): THREE.CanvasTexture {
   return finalizePixelTexture(canvas);
 }
 
+/**
+ * Crisp 160x112 pixel-art Gothic Rune Archway Portal for the Main Title Screen (Concept B).
+ */
+export function createTitlePortalArchTexture(): THREE.CanvasTexture {
+  const W = 160;
+  const H = 112;
+  const { canvas, ctx } = createPixelCanvas(W, H);
+  const px = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Base dark gothic stone masonry
+  px(0, 0, W, H, '#121524');
+  for (let row = 0; row < H; row += 8) {
+    const offset = ((row / 8) % 2) * 8;
+    for (let col = -8; col < W; col += 16) {
+      const hash = ((row * 31 + col * 17) & 7);
+      const tone = hash < 2 ? '#1c2135' : hash < 5 ? '#181c2e' : '#141827';
+      px(col + offset + 1, row + 1, 14, 6, tone);
+      px(col + offset + 1, row + 1, 14, 1, '#242a42');
+    }
+  }
+
+  // Outer carved stone columns flanking the portal
+  const drawColumn = (x: number) => {
+    px(x, 0, 14, H, '#0b0e18');
+    px(x + 1, 0, 12, H, '#23283d');
+    px(x + 2, 0, 4, H, '#2e3550');
+    px(x + 10, 0, 3, H, '#171b2b');
+    for (let y = 0; y < H; y += 12) {
+      px(x + 1, y, 12, 1, '#0e111d');
+      px(x + 1, y + 1, 12, 1, '#394261');
+    }
+    // Column plinth base
+    px(x - 1, H - 12, 16, 12, '#1e2336');
+    px(x - 1, H - 12, 16, 2, '#3d4666');
+  };
+  drawColumn(24);
+  drawColumn(122);
+
+  // Archway geometry (center x=80, arch center y=54)
+  const cx = 80;
+  const archCy = 54;
+  const outerR = 46;
+  const runeRInner = 36;
+  const doorR = 30;
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 24; x < 136; x++) {
+      const dx = x - cx;
+      const dy = y < archCy ? y - archCy : 0;
+      const dist = y < archCy ? Math.hypot(dx, dy) : Math.abs(dx);
+
+      if (dist <= doorR) {
+        // Deep abyssal dungeon doorway
+        const depthFade = dist > doorR - 5 ? '#0b0e19' : '#03050b';
+        px(x, y, 1, 1, depthFade);
+      } else if (dist <= runeRInner) {
+        // Inner carved stone rim
+        const isSeam =
+          y >= archCy
+            ? y % 10 === 0
+            : Math.abs(Math.atan2(dy, dx) * 18) % 3 < 0.22;
+        px(x, y, 1, 1, isSeam ? '#0d101c' : '#20263b');
+      } else if (dist <= outerR) {
+        // Outer rune-carved gothic arch band
+        const isBorder = dist > outerR - 2 || dist < runeRInner + 1.5;
+        const isBlockSeam =
+          y >= archCy
+            ? y % 12 === 0
+            : Math.abs(Math.atan2(dy, dx) * 14) % 2.4 < 0.18;
+        px(x, y, 1, 1, isBorder ? '#0b0d17' : isBlockSeam ? '#131726' : '#2a314a');
+      }
+    }
+  }
+
+  // Subtle open heavy dungeon doors inside left/right edges of doorway
+  px(51, 56, 7, 56, '#141016');
+  px(52, 58, 5, 52, '#211920');
+  px(52, 70, 5, 2, '#3c4359');
+  px(52, 92, 5, 2, '#3c4359');
+  px(102, 56, 7, 56, '#141016');
+  px(103, 58, 5, 52, '#211920');
+  px(103, 70, 5, 2, '#3c4359');
+  px(103, 92, 5, 2, '#3c4359');
+
+  // Glowing cyan arcane runes along the pillars and arch
+  const drawRuneGlyph = (gx: number, gy: number, variant: number) => {
+    // Soft cyan halo
+    px(gx - 1, gy - 1, 5, 7, 'rgba(56, 189, 248, 0.22)');
+    const c = '#38bdf8';
+    const hi = '#e0f2fe';
+    if (variant % 4 === 0) {
+      px(gx + 1, gy, 1, 5, c);
+      px(gx, gy + 1, 3, 1, hi);
+      px(gx + 2, gy + 3, 1, 1, c);
+    } else if (variant % 4 === 1) {
+      px(gx, gy, 1, 5, c);
+      px(gx + 1, gy + 1, 1, 1, hi);
+      px(gx + 2, gy + 2, 1, 2, c);
+      px(gx + 1, gy + 4, 1, 1, c);
+    } else if (variant % 4 === 2) {
+      px(gx, gy + 1, 3, 1, c);
+      px(gx + 1, gy, 1, 5, hi);
+      px(gx, gy + 4, 2, 1, c);
+    } else {
+      px(gx + 1, gy, 1, 5, c);
+      px(gx, gy + 1, 1, 2, c);
+      px(gx + 2, gy + 2, 1, 2, hi);
+    }
+  };
+
+  // Vertical pillar runes (left & right)
+  for (let i = 0; i < 6; i++) {
+    const ry = 58 + i * 9;
+    drawRuneGlyph(39, ry, i);
+    drawRuneGlyph(118, ry, i + 2);
+  }
+  // Curved arch runes
+  const archAngles = [-2.7, -2.35, -2.0, -1.57, -1.14, -0.79, -0.44];
+  archAngles.forEach((ang, idx) => {
+    const rx = Math.round(cx + Math.cos(ang) * 41) - 1;
+    const ry = Math.round(archCy + Math.sin(ang) * 41) - 2;
+    drawRuneGlyph(rx, ry, idx + 1);
+  });
+
+  // Tattered crimson banners on far left & right
+  const drawTatteredBanner = (bx: number) => {
+    px(bx, 0, 16, 48, '#3f0c16');
+    px(bx + 2, 0, 12, 46, '#7f1d1d');
+    px(bx + 4, 0, 8, 42, '#991b1b');
+    px(bx + 7, 4, 2, 26, '#c89b44');
+    // Tattered bottom notches
+    px(bx, 44, 4, 6, '#121524');
+    px(bx + 6, 46, 3, 4, '#121524');
+    px(bx + 12, 42, 4, 8, '#121524');
+  };
+  drawTatteredBanner(3);
+  drawTatteredBanner(W - 19);
+
+  return finalizePixelTexture(canvas);
+}
+
+/**
+ * Crisp 32x48 pixel-art tall wrought-iron brazier stand with glowing embers.
+ */
+export function createBrazierStandTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(32, 48);
+  ctx.clearRect(0, 0, 32, 48);
+  const px = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Glowing hot coal bed at top of bowl
+  px(7, 11, 18, 4, '#9a3412');
+  px(9, 10, 14, 3, '#f97316');
+  px(11, 10, 10, 2, '#facc15');
+  px(14, 9, 4, 2, '#fef08a');
+
+  // Iron brazier cage & rim
+  px(5, 12, 22, 3, '#0b0e17');
+  px(6, 13, 20, 2, '#475569');
+  px(7, 15, 18, 6, '#1e293b');
+  px(9, 16, 14, 4, '#334155');
+  // Vertical iron cage bars
+  px(8, 13, 2, 7, '#0f172a');
+  px(15, 13, 2, 7, '#0f172a');
+  px(22, 13, 2, 7, '#0f172a');
+  // Bowl tapered base
+  px(10, 21, 12, 3, '#1e293b');
+  px(12, 24, 8, 2, '#334155');
+
+  // Tall tripod iron legs
+  px(14, 26, 4, 20, '#1e293b');
+  px(15, 26, 1, 20, '#475569');
+  // Left angled leg
+  for (let i = 0; i < 20; i++) {
+    px(12 - Math.floor(i * 0.25), 26 + i, 2, 1, i % 3 === 0 ? '#334155' : '#1e293b');
+    px(18 + Math.floor(i * 0.25), 26 + i, 2, 1, i % 3 === 0 ? '#334155' : '#1e293b');
+  }
+  // Crossbar ring & feet
+  px(9, 36, 14, 2, '#334155');
+  px(6, 45, 5, 3, '#0f172a');
+  px(13, 45, 6, 3, '#0f172a');
+  px(21, 45, 5, 3, '#0f172a');
+
+  return finalizePixelTexture(canvas);
+}
+
+/**
+ * Pure blazing 24x28 pixel-art fire tongues (no wooden handle) for iron braziers.
+ */
+export function createBrazierFlameTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(24, 28);
+  ctx.clearRect(0, 0, 24, 28);
+  const px = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Outer deep orange-red flame tongues
+  px(5, 18, 14, 8, '#dc2626');
+  px(4, 15, 16, 8, '#ea580c');
+  px(6, 11, 12, 7, '#ea580c');
+  px(8, 7, 8, 6, '#f97316');
+  px(10, 3, 4, 5, '#f97316');
+  px(11, 1, 2, 3, '#fb923c');
+  // Side flame licks
+  px(3, 12, 3, 5, '#ea580c');
+  px(18, 11, 3, 6, '#ea580c');
+
+  // Mid bright amber flame
+  px(7, 17, 10, 7, '#f59e0b');
+  px(8, 12, 8, 7, '#fbbf24');
+  px(10, 7, 4, 6, '#fbbf24');
+
+  // Hot yellow-white core
+  px(9, 19, 6, 5, '#fef08a');
+  px(10, 15, 4, 5, '#fef9c3');
+  px(11, 12, 2, 3, '#ffffff');
+
+  return finalizePixelTexture(canvas);
+}
+
 

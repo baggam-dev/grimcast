@@ -21,6 +21,8 @@ import { BattleProjection } from './BattleProjection.ts';
 import {
   createBannerTexture,
   createBossLichSpriteTexture,
+  createBrazierFlameTexture,
+  createBrazierStandTexture,
   createMageSpriteTexture,
   createRangedTelegraphTexture,
   createRuneCircleTexture,
@@ -29,6 +31,7 @@ import {
   createStoneFloorTexture,
   createStoneWallTexture,
   createTelegraphIconTexture,
+  createTitlePortalArchTexture,
   createTorchFlameTexture,
 } from './PixelTextures.ts';
 
@@ -110,6 +113,25 @@ export class DungeonScene {
 
   private readonly activeProjectiles: ActiveProjectile[] = [];
   private readonly activeBursts: ActiveBurst[] = [];
+
+  private readonly titlePortalGroup = new THREE.Group();
+  private readonly titleBraziers: Array<{
+    light: THREE.PointLight;
+    flame: THREE.Mesh;
+    baseIntensity: number;
+    phase: number;
+  }> = [];
+  private readonly titleEmbers: Array<{
+    mesh: THREE.Mesh;
+    baseX: number;
+    baseY: number;
+    baseZ: number;
+    speed: number;
+    phase: number;
+    drift: number;
+  }> = [];
+  private titleRuneLight: THREE.PointLight | null = null;
+  private isTitleMode = false;
 
   private elapsedSec = 0;
   private trauma = 0;
@@ -205,7 +227,110 @@ export class DungeonScene {
     this.selfZoneGroup.visible = false;
     this.scene.add(this.selfZoneGroup);
 
+    this.buildTitlePortal();
     this.resize();
+  }
+
+  private buildTitlePortal(): void {
+    const portalTex = createTitlePortalArchTexture();
+    const brazierTex = createBrazierStandTexture();
+    const flameTex = createBrazierFlameTexture();
+
+    // Gothic Rune Archway Portal wall framing the dark dungeon entrance
+    const archMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(11.6, 6.2),
+      new THREE.MeshStandardMaterial({
+        map: portalTex,
+        roughness: 0.84,
+        metalness: 0.08,
+      }),
+    );
+    archMesh.position.set(0, 3.02, -5.45);
+    this.titlePortalGroup.add(archMesh);
+
+    // Subtle pulsing cyan rune glow near the archway
+    const runeLight = new THREE.PointLight(0x38bdf8, 2.2, 7.5, 1.8);
+    runeLight.position.set(0, 2.55, -4.65);
+    this.titlePortalGroup.add(runeLight);
+    this.titleRuneLight = runeLight;
+
+    // Two tall wrought-iron braziers with flickering pixel flames & rising embers
+    const emberGeo = new THREE.PlaneGeometry(0.065, 0.065);
+    const emberMats = [
+      new THREE.MeshBasicMaterial({ color: 0xfb923c, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide }),
+    ];
+
+    [-2.55, 2.55].forEach((bx, idx) => {
+      const stand = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.18, 1.78),
+        new THREE.MeshStandardMaterial({
+          map: brazierTex,
+          transparent: true,
+          alphaTest: 0.4,
+          roughness: 0.72,
+          metalness: 0.28,
+        }),
+      );
+      stand.position.set(bx, 0.89, -4.25);
+      this.titlePortalGroup.add(stand);
+
+      const flame = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.06, 1.24),
+        new THREE.MeshBasicMaterial({
+          map: flameTex,
+          transparent: true,
+          depthWrite: false,
+        }),
+      );
+      flame.position.set(bx, 1.88, -4.16);
+      this.titlePortalGroup.add(flame);
+
+      const light = new THREE.PointLight(0xff7a24, 6.4, 10.5, 1.65);
+      light.position.set(bx, 2.25, -3.75);
+      this.titlePortalGroup.add(light);
+
+      this.titleBraziers.push({
+        light,
+        flame,
+        baseIntensity: 6.4,
+        phase: idx * 2.1 + 0.4,
+      });
+
+      // 8 rising pixel embers per brazier
+      for (let e = 0; e < 8; e++) {
+        const mesh = new THREE.Mesh(emberGeo, emberMats[e % emberMats.length]);
+        const baseX = bx + ((e % 3) - 1) * 0.22;
+        const baseY = 2.05;
+        const baseZ = -4.08 + (e % 2) * 0.08;
+        mesh.position.set(baseX, baseY, baseZ);
+        this.titlePortalGroup.add(mesh);
+        this.titleEmbers.push({
+          mesh,
+          baseX,
+          baseY,
+          baseZ,
+          speed: 0.65 + (e % 4) * 0.22,
+          phase: e * 0.91 + idx * 1.7,
+          drift: 0.14 + (e % 3) * 0.06,
+        });
+      }
+    });
+
+    this.titlePortalGroup.visible = false;
+    this.scene.add(this.titlePortalGroup);
+  }
+
+  setTitleMode(active: boolean): void {
+    this.isTitleMode = active;
+    this.titlePortalGroup.visible = active;
+    if (active) {
+      for (const visual of this.enemyVisuals.values()) {
+        visual.group.visible = false;
+      }
+      this.aoePreviewGroup.visible = false;
+      this.selfZoneGroup.visible = false;
+    }
   }
 
   private buildLighting(): void {
@@ -816,6 +941,29 @@ export class DungeonScene {
         torch.flame.position.y,
         this.camera.position.z,
       );
+    }
+
+    if (this.isTitleMode) {
+      for (const b of this.titleBraziers) {
+        const flicker =
+          Math.sin(this.elapsedSec * 10.2 + b.phase) * 0.15 +
+          Math.sin(this.elapsedSec * 19.7 + b.phase * 1.9) * 0.09;
+        b.light.intensity = b.baseIntensity * (1 + flicker);
+        b.flame.scale.set(1 + flicker * 0.35, 1 + flicker * 0.75, 1);
+      }
+      if (this.titleRuneLight) {
+        this.titleRuneLight.intensity = 2.1 + Math.sin(this.elapsedSec * 2.4) * 0.65;
+      }
+      for (const em of this.titleEmbers) {
+        const cycle = (this.elapsedSec * em.speed + em.phase) % 1.0;
+        em.mesh.position.set(
+          em.baseX + Math.sin(this.elapsedSec * 3.8 + em.phase * 5) * em.drift,
+          em.baseY + cycle * 2.15,
+          em.baseZ,
+        );
+        const s = 1 - cycle * 0.7;
+        em.mesh.scale.set(s, s, 1);
+      }
     }
 
     if (this.aoePreviewGroup.visible) {
