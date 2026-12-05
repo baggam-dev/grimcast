@@ -25,8 +25,8 @@ async function main() {
   const url = `http://127.0.0.1:${port}/`;
 
   const server = spawn(
-    'npx',
-    ['vite', 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
+    process.execPath,
+    ['./node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
     { stdio: 'pipe' },
   );
 

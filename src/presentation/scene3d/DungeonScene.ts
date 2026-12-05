@@ -5,6 +5,7 @@ import type {
 } from '../../domain/battle/BattleState.ts';
 import {
   TICK_RATE,
+  isBossArchetype,
   type EnemyArchetype,
   type EnemyEntity,
 } from '../../domain/enemies/EnemyStateMachine.ts';
@@ -20,11 +21,14 @@ import {
 import { BattleProjection } from './BattleProjection.ts';
 import {
   createBannerTexture,
+  createBomberSpriteTexture,
   createBossLichSpriteTexture,
   createBrazierFlameTexture,
   createBrazierStandTexture,
   createGoblinSpriteTexture,
+  createLavaGolemBossSpriteTexture,
   createMageSpriteTexture,
+  createPriestSpriteTexture,
   createRangedTelegraphTexture,
   createRuneCircleTexture,
   createShieldbearerSpriteTexture,
@@ -128,9 +132,12 @@ export class DungeonScene {
   private readonly rangedTelegraphTex: THREE.CanvasTexture;
   private readonly skeletonTex: THREE.CanvasTexture;
   private readonly goblinTex: THREE.CanvasTexture;
+  private readonly bomberTex: THREE.CanvasTexture;
   private readonly shieldbearerTex: THREE.CanvasTexture;
   private readonly mageTex: THREE.CanvasTexture;
+  private readonly priestTex: THREE.CanvasTexture;
   private readonly bossTex: THREE.CanvasTexture;
+  private readonly bossGolemTex: THREE.CanvasTexture;
 
   private readonly activeProjectiles: ActiveProjectile[] = [];
   private readonly activeBursts: ActiveBurst[] = [];
@@ -199,9 +206,12 @@ export class DungeonScene {
     this.rangedTelegraphTex = createRangedTelegraphTexture();
     this.skeletonTex = createSkeletonSpriteTexture();
     this.goblinTex = createGoblinSpriteTexture();
+    this.bomberTex = createBomberSpriteTexture();
     this.shieldbearerTex = createShieldbearerSpriteTexture();
     this.mageTex = createMageSpriteTexture();
+    this.priestTex = createPriestSpriteTexture();
     this.bossTex = createBossLichSpriteTexture();
+    this.bossGolemTex = createLavaGolemBossSpriteTexture();
 
     this.buildLighting();
     this.buildDungeonArchitecture();
@@ -706,27 +716,38 @@ export class DungeonScene {
 
   private createEnemyVisual(id: number, archetype: EnemyArchetype): EnemyVisual {
     const group = new THREE.Group();
+    const isBoss = isBossArchetype(archetype);
     const scaleMult =
-      archetype === 'boss'
-        ? 1.42
-        : archetype === 'shieldbearer'
-          ? 1.14
-          : archetype === 'goblin'
-            ? 0.86
-            : 1.0;
+      archetype === 'boss_golem'
+        ? 1.5
+        : archetype === 'boss'
+          ? 1.42
+          : archetype === 'shieldbearer'
+            ? 1.14
+            : archetype === 'bomber'
+              ? 0.92
+              : archetype === 'goblin'
+                ? 0.86
+                : 1.0;
     const w = this.projection.config.enemyBaseWidthWorld * scaleMult;
     const h = this.projection.config.enemyBaseHeightWorld * scaleMult;
 
     const tex =
-      archetype === 'boss'
-        ? this.bossTex
-        : archetype === 'mage'
-          ? this.mageTex
-          : archetype === 'shieldbearer'
-            ? this.shieldbearerTex
-            : archetype === 'goblin'
-              ? this.goblinTex
-              : this.skeletonTex;
+      archetype === 'boss_golem'
+        ? this.bossGolemTex
+        : archetype === 'boss'
+          ? this.bossTex
+          : archetype === 'priest'
+            ? this.priestTex
+            : archetype === 'mage'
+              ? this.mageTex
+              : archetype === 'shieldbearer'
+                ? this.shieldbearerTex
+                : archetype === 'bomber'
+                  ? this.bomberTex
+                  : archetype === 'goblin'
+                    ? this.goblinTex
+                    : this.skeletonTex;
 
     const spriteMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
@@ -769,7 +790,7 @@ export class DungeonScene {
     haloMesh.visible = false;
     group.add(haloMesh);
 
-    const hpBarW = archetype === 'boss' ? 1.42 : 0.88;
+    const hpBarW = isBoss ? 1.42 : 0.88;
     const hpBg = new THREE.Mesh(
       new THREE.PlaneGeometry(hpBarW, 0.11),
       new THREE.MeshBasicMaterial({ color: 0x11131d, depthWrite: false }),
@@ -780,7 +801,7 @@ export class DungeonScene {
     const hpFillMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(hpBarW - 0.04, 0.065),
       new THREE.MeshBasicMaterial({
-        color: archetype === 'boss' ? 0xa855f7 : 0xd9383a,
+        color: archetype === 'boss_golem' ? 0xf97316 : isBoss ? 0xa855f7 : 0xd9383a,
         depthWrite: false,
       }),
     );
@@ -807,7 +828,10 @@ export class DungeonScene {
       new THREE.PlaneGeometry(0.38, 0.38),
       new THREE.MeshBasicMaterial({
         map:
-          archetype === 'skeleton' || archetype === 'goblin' || archetype === 'shieldbearer'
+          archetype === 'skeleton' ||
+          archetype === 'goblin' ||
+          archetype === 'bomber' ||
+          archetype === 'shieldbearer'
             ? this.meleeTelegraphTex
             : this.rangedTelegraphTex,
         alphaTest: 0.35,
@@ -1031,6 +1055,37 @@ export class DungeonScene {
       this.spawnSparkBurst(world.worldX, 1.0, world.worldZ, [0xfca5a5, 0xfef08a, 0xf97316], 20, 3.8, 0.5, 6.0);
       this.trauma = Math.min(1.0, this.trauma + 0.32);
       this.hitstopSec = Math.max(this.hitstopSec, 0.03);
+    } else if (evt.kind === 'bomber_exploded') {
+      const world = logicalToWorld(evt.pos, this.projection.config);
+      this.spawnBurst(world.worldX, 1.0, world.worldZ, this.fireRuneTex, 3.2);
+      this.spawnShockwave(world.worldX, world.worldZ, 0xff5e2b, 3.6, 0.45);
+      this.spawnFlashLight(world.worldX, 1.4, world.worldZ + 0.4, 0xf97316, 13, 0.42);
+      this.spawnSparkBurst(
+        world.worldX,
+        1.05,
+        world.worldZ,
+        [0xff4500, 0xfef08a, 0xef4444],
+        28,
+        4.8,
+        0.55,
+        6.0,
+      );
+      this.trauma = Math.min(1.0, this.trauma + 0.5);
+      this.hitstopSec = Math.max(this.hitstopSec, 0.04);
+    } else if (evt.kind === 'enemy_healed') {
+      const world = logicalToWorld(evt.pos, this.projection.config);
+      this.spawnShockwave(world.worldX, world.worldZ, 0x34d399, 1.9, 0.36);
+      this.spawnFlashLight(world.worldX, 1.3, world.worldZ + 0.3, 0x34d399, 7.5, 0.28);
+      this.spawnSparkBurst(
+        world.worldX,
+        1.1,
+        world.worldZ,
+        [0x34d399, 0xa7f3d0, 0xfde047],
+        14,
+        2.6,
+        0.44,
+        2.2,
+      );
     } else if (evt.kind === 'boss_phase_changed') {
       const world = logicalToWorld(evt.pos, this.projection.config);
       this.spawnShockwave(world.worldX, world.worldZ, 0xf43f5e, 4.2, 0.56);

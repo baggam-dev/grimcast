@@ -261,4 +261,72 @@ describe('Dungeon Expansion (7-tier map, Goblin, Heal card, Room Modifiers)', ()
     const nextEvts = battle.stepTick();
     expect(nextEvts.some((e) => e.kind === 'boss_phase_changed')).toBe(false);
   });
+
+  it('detonates Bomber Goblin for 18 AoE splash on player kill and triggers Priest ally healing', () => {
+    const battle = new BattleState({
+      seed: 909,
+      deckDefinitionIds: ['fireball', 'frost', 'oil', 'shield_charge', 'heal'],
+      waves: [
+        {
+          waveNumber: 1,
+          enemies: [
+            { nameKo: '폭탄 고블린', archetype: 'bomber', x: 0.0, d: 0.6, maxHp: 15, attackDamage: 18, moveSpeedPerSec: 0, windupSec: 3.0 },
+            { nameKo: '해골 병사', archetype: 'skeleton', x: 0.15, d: 0.62, maxHp: 50, attackDamage: 10, moveSpeedPerSec: 0, windupSec: 3.0 },
+            { nameKo: '심연 사제', archetype: 'priest', x: 0.55, d: 0.85, maxHp: 40, attackDamage: 12, moveSpeedPerSec: 0, windupSec: 3.0 },
+          ],
+        },
+      ],
+    });
+    battle.mana = 6;
+    const bomber = battle.enemies[0];
+    const skel = battle.enemies[1];
+    const priest = battle.enemies[2];
+
+    const fb = battle.deck.handSlots.find((c) => c?.definitionId === 'fireball');
+    expect(fb).toBeDefined();
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: {
+        selectedInstanceIds: [fb!.instanceId],
+        target: { kind: 'enemy', enemyId: bomber.id },
+      },
+    });
+    let sawBomberBlast = false;
+    for (let i = 0; i < 10; i++) {
+      const evts = battle.stepTick();
+      if (evts.some((e) => e.kind === 'bomber_exploded' && e.hitCount >= 1 && e.splashDamage === 18)) {
+        sawBomberBlast = true;
+      }
+    }
+    expect(sawBomberBlast).toBe(true);
+    expect(bomber.alive).toBe(false);
+    // Skeleton took 7 fireball splash + 18 bomber chain explosion = 25 dmg (50 -> 25)
+    expect(skel.hp).toBe(25);
+
+    // Advance priest heal timer to 1 tick -> should heal wounded skeleton by +14 HP (25 -> 39)
+    priest.healTimerTicks = 1;
+    const healEvts = battle.stepTick();
+    expect(healEvts.some((e) => e.kind === 'enemy_healed' && e.targetId === skel.id && e.amount === 14)).toBe(true);
+    expect(skel.hp).toBe(39);
+  });
+
+  it('spawns Lava Golem Lord (frontGuard, boss_golem) on odd seeds and Lich Lord on even seeds', () => {
+    const evenBoss = buildWavesForRoom('boss_room', 2026, 'none');
+    expect(evenBoss[0].enemies[0].archetype).toBe('boss');
+
+    const oddBoss = buildWavesForRoom('boss_room', 2027, 'none');
+    expect(oddBoss[0].enemies[0].archetype).toBe('boss_golem');
+    expect(oddBoss[0].enemies[0].nameKo).toBe('용암 골렘 군주');
+
+    const golemBattle = new BattleState({
+      seed: 2027,
+      waves: oddBoss,
+    });
+    const golem = golemBattle.enemies[0];
+    expect(golem.moveImmune).toBe(true);
+    expect(golem.frontGuard).toBe(true);
+    golem.hp = Math.floor(golem.maxHp * 0.5);
+    const evts = golemBattle.stepTick();
+    expect(evts.some((e) => e.kind === 'boss_phase_changed' && e.bossNameKo === '용암 골렘 군주')).toBe(true);
+  });
 });

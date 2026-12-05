@@ -103,6 +103,7 @@ export class BattleHud {
   private basicBoltBtnEl!: HTMLButtonElement;
 
   private titleOverlayEl!: HTMLElement;
+  private titleStatsEl!: HTMLElement;
   private titleSaveBoxEl!: HTMLElement;
   private titleContinueBtnEl!: HTMLButtonElement;
   private titleStartBtnEl!: HTMLButtonElement;
@@ -298,6 +299,7 @@ export class BattleHud {
           <div class="title-hero">
             ${renderTitleLogoSvg()}
             <p class="title-subtitle">도트 고정 1인칭 마법 덱빌딩 로그라이트</p>
+            <div class="title-stats-pill" data-el="title-stats" data-testid="title-stats"></div>
           </div>
 
           <div class="title-menu-stack" data-hud-interactive="true">
@@ -600,6 +602,7 @@ export class BattleHud {
     this.basicBoltBtnEl = this.query('[data-el="basic-bolt-btn"]') as HTMLButtonElement;
 
     this.titleOverlayEl = this.query('[data-el="title-overlay"]');
+    this.titleStatsEl = this.query('[data-el="title-stats"]');
     this.titleSaveBoxEl = this.query('[data-el="title-save-box"]');
     this.titleContinueBtnEl = this.query('[data-el="title-continue-btn"]') as HTMLButtonElement;
     this.titleStartBtnEl = this.query('[data-el="title-start-btn"]') as HTMLButtonElement;
@@ -905,6 +908,14 @@ export class BattleHud {
       }
     } else if (evt.kind === 'boss_phase_changed') {
       this.triggerRoomTransition(`🔥 ${evt.bossNameKo} · 2페이즈 각성!`, true);
+    } else if (evt.kind === 'bomber_exploded') {
+      const pt = this.projectLogical(evt.pos);
+      const label =
+        evt.hitCount > 0 ? `💥 연쇄 폭발! -${evt.splashDamage} ×${evt.hitCount}` : '💥 폭파!';
+      this.spawnFloatingText(label, pt.x, pt.y - 24, 'heavy');
+    } else if (evt.kind === 'enemy_healed') {
+      const pt = this.projectLogical(evt.pos);
+      this.spawnFloatingText(`✚ +${evt.amount} 치유`, pt.x, pt.y - 22, 'heal');
     } else if (evt.kind === 'combo_triggered') {
       const pt = evt.pos
         ? this.projectLogical(evt.pos)
@@ -1190,6 +1201,13 @@ export class BattleHud {
     this.resultOverlayEl.classList.toggle('visible', snap.overlay === 'result');
 
     if (snap.overlay === 'title') {
+      const rs = snap.runStats;
+      const hasStats = rs.totalRuns > 0;
+      this.titleStatsEl.classList.toggle('visible', hasStats);
+      if (hasStats) {
+        this.titleStatsEl.textContent = `🏆 클리어 ${rs.victories}회 · 도전 ${rs.totalRuns}회 · 최고 돌파 ${rs.bestRoomsCleared}방`;
+      }
+
       const p = snap.savedRunPreview;
       this.titleContinueBtnEl.classList.toggle('visible', p !== null);
       this.titleSaveBoxEl.classList.toggle('visible', p !== null);

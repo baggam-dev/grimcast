@@ -14,6 +14,7 @@ import {
   ROOM_MODIFIER_META,
   TICK_RATE,
   buildWavesForRoom,
+  isBossArchetype,
   type EnemyEntity,
   type RoomModifierId,
 } from '../domain/enemies/EnemyStateMachine.ts';
@@ -56,6 +57,10 @@ import {
   isInSelfCastZone,
   type LogicalPos,
 } from '../domain/spatial/BattleProjectionMath.ts';
+import {
+  RunStatsService,
+  type RunStats,
+} from '../infrastructure/RunStatsService.ts';
 import { SaveService } from '../infrastructure/SaveService.ts';
 import {
   SettingsService,
@@ -112,6 +117,7 @@ export interface BattleHudSnapshot {
   readonly overlay: OverlayMode;
   readonly savedRunPreview: SavedRunPreview | null;
   readonly userSettings: UserSettings;
+  readonly runStats: RunStats;
   readonly handSlots: readonly (CardInstance | null)[];
   readonly drawCount: number;
   readonly discardCount: number;
@@ -177,6 +183,7 @@ export class BattleController {
   private returnOverlay: OverlayMode = 'none';
   private pendingSave: { data: RunSaveData; recoveredFromBackup: boolean } | null = null;
   private userSettings: UserSettings;
+  private runStats: RunStats;
   private isRunVictory = false;
   private hoverLogical: LogicalPos | null = null;
   private hoverEnemyId: number | null = null;
@@ -190,14 +197,21 @@ export class BattleController {
   public readonly sound = new SoundEffects();
   private readonly saveService: SaveService;
   private readonly settingsService: SettingsService;
+  private readonly runStatsService: RunStatsService;
   private readonly telemetry = new TelemetryLogger();
   private readonly snapshotListeners = new Set<SnapshotListener>();
   private readonly eventListeners = new Set<EventListener>();
 
-  constructor(saveService?: SaveService, settingsService?: SettingsService) {
+  constructor(
+    saveService?: SaveService,
+    settingsService?: SettingsService,
+    runStatsService?: RunStatsService,
+  ) {
     this.saveService = saveService ?? new SaveService();
     this.settingsService = settingsService ?? new SettingsService();
+    this.runStatsService = runStatsService ?? new RunStatsService();
     this.userSettings = this.settingsService.load();
+    this.runStats = this.runStatsService.load();
     this.sound.setVolume(this.userSettings.sfxVolume);
     this.sound.setMuted(this.userSettings.sfxMuted);
     this.sound.setBgmVolume(this.userSettings.bgmVolume);
@@ -279,7 +293,8 @@ export class BattleController {
       nodeModifiers[rn.id] = this.run.getModifierForNode(rn.id);
     }
 
-    const bossEntity = this.battle.enemies.find((e) => e.archetype === 'boss' && e.alive) ?? null;
+    const bossEntity =
+      this.battle.enemies.find((e) => isBossArchetype(e.archetype) && e.alive) ?? null;
 
     return {
       hp: this.battle.vitals.hp,
@@ -303,6 +318,7 @@ export class BattleController {
       overlay: this.overlay,
       savedRunPreview,
       userSettings: { ...this.userSettings },
+      runStats: { ...this.runStats },
       handSlots: this.battle.deck.handSlots,
       drawCount: this.battle.deck.drawPile.length,
       discardCount: this.battle.deck.discardPile.length,
@@ -1141,6 +1157,17 @@ export class BattleController {
         this.sound.playInferno();
         this.statusMessage = `🔥 ${evt.bossNameKo} 2페이즈 각성! 공격·소환 가속!`;
         break;
+      case 'bomber_exploded':
+        this.sound.playInferno();
+        this.statusMessage =
+          evt.hitCount > 0
+            ? `💥 폭탄 고블린 연쇄 폭발! 주변 적 ${evt.hitCount}체에게 ${evt.splashDamage} 피해!`
+            : '💥 폭탄 고블린 폭파!';
+        break;
+      case 'enemy_healed':
+        this.sound.playHeal();
+        this.statusMessage = `✚ 심연 사제가 ${evt.targetNameKo}의 체력을 +${evt.amount} 회복!`;
+        break;
       case 'enemy_died':
         this.sound.playEnemyDie();
         break;
@@ -1162,12 +1189,20 @@ export class BattleController {
         this.clock.setPaused(true);
         this.sound.playVictory();
         this.run.totals.totalDamageDealt += evt.stats.totalDamageDealt;
+        const bossEnemy = this.battle.enemies.find((e) => isBossArchetype(e.archetype));
         const res = this.run.completeCurrentCombatRoom(evt.stats.remainingHp);
         if (res.isRunVictory) {
           this.isRunVictory = true;
           this.overlay = 'result';
           this.saveService.clear();
-          this.statusMessage = '✦ 심연의 리치 군주 격파 — 런 클리어! ✦';
+          const bossTitle = bossEnemy?.nameKo ?? '심연의 군주';
+          this.runStats = this.runStatsService.recordRunEnd({
+            victory: true,
+            roomsCleared: this.run.totals.roomsCleared,
+            totalDamageDealt: this.run.totals.totalDamageDealt,
+            bossNameKo: bossTitle,
+          });
+          this.statusMessage = `✦ ${bossTitle} 격파 — 런 클리어! ✦`;
         } else {
           this.overlay = 'reward';
           this.persistAtSafeBoundary('reward');
@@ -1183,6 +1218,11 @@ export class BattleController {
         this.isRunVictory = false;
         this.overlay = 'result';
         this.saveService.clear();
+        this.runStats = this.runStatsService.recordRunEnd({
+          victory: false,
+          roomsCleared: this.run.totals.roomsCleared,
+          totalDamageDealt: this.run.totals.totalDamageDealt,
+        });
         this.statusMessage = '전투 패배 — 새 런으로 다시 도전하세요';
         break;
     }

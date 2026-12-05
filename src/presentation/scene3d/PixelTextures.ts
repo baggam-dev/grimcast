@@ -729,4 +729,170 @@ export function createGoblinSpriteTexture(): THREE.CanvasTexture {
   return finalizePixelTexture(canvas);
 }
 
+/**
+ * Crisp 32x40 pixel-art Bomber Goblin hoisting a glowing lit iron bomb overhead.
+ */
+export function createBomberSpriteTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(32, 40);
+  ctx.clearRect(0, 0, 32, 40);
+  const px = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Lit spark & fuse at top
+  px(18, 1, 3, 2, '#fef08a');
+  px(19, 0, 1, 4, '#f97316');
+  px(16, 3, 3, 2, '#d4a24c'); // fuse cord
+
+  // Giant iron bomb held overhead
+  px(9, 4, 14, 12, '#090b12');
+  px(10, 5, 12, 10, '#1e293b');
+  px(11, 6, 10, 8, '#334155');
+  px(12, 6, 3, 3, '#94a3b8'); // metallic specular highlight
+  px(14, 10, 4, 3, '#ef4444'); // glowing danger core
+  px(15, 11, 2, 1, '#fef08a');
+
+  // Goblin raised arms holding bomb
+  px(6, 10, 4, 8, '#166534');
+  px(7, 11, 2, 6, '#22c55e');
+  px(22, 10, 4, 8, '#166534');
+  px(23, 11, 2, 6, '#22c55e');
+
+  // Pointed goblin ears & mischievous face under bomb
+  px(6, 18, 4, 3, '#22c55e');
+  px(22, 18, 4, 3, '#22c55e');
+  px(10, 16, 12, 8, '#090b12');
+  px(11, 17, 10, 6, '#22c55e');
+  px(12, 19, 2, 2, '#f97316'); // manic fiery eyes
+  px(18, 19, 2, 2, '#f97316');
+  px(13, 22, 6, 1, '#fef08a'); // toothy grin
+
+  // Crimson powder vest & legs
+  px(10, 24, 12, 9, '#7f1d1d');
+  px(12, 25, 8, 7, '#b91c1c');
+  px(10, 28, 12, 2, '#f59e0b');
+  px(10, 33, 4, 5, '#166534');
+  px(18, 33, 4, 5, '#166534');
+  px(9, 37, 5, 2, '#292524');
+  px(18, 37, 5, 2, '#292524');
+
+  return finalizePixelTexture(canvas);
+}
+
+/**
+ * Crisp 32x40 pixel-art Abyssal Priest (healer cultist with emerald-gold censer staff).
+ */
+export function createPriestSpriteTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(32, 40);
+  ctx.clearRect(0, 0, 32, 40);
+  const px = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Dark silhouette outline
+  px(11, 3, 10, 10, '#090b12');
+  px(9, 13, 14, 24, '#090b12');
+
+  // Emerald-trimmed mitre hood & glowing green eyes
+  px(12, 4, 8, 8, '#14532d');
+  px(14, 2, 4, 3, '#e6bf6a'); // gold crest
+  px(13, 6, 6, 5, '#091510');
+  px(14, 7, 1, 2, '#4ade80');
+  px(17, 7, 1, 2, '#4ade80');
+
+  // Deep teal-emerald priest robe with gold cross stole
+  px(10, 13, 12, 22, '#064e3b');
+  px(12, 14, 8, 20, '#047857');
+  px(15, 14, 2, 20, '#fde047'); // gold stole
+  px(13, 18, 6, 2, '#fde047'); // cross bar
+  px(10, 35, 12, 2, '#022c22');
+
+  // Left hand channeling healing sigil
+  px(5, 16, 5, 2, '#064e3b');
+  px(3, 14, 4, 4, '#34d399');
+  px(4, 15, 2, 2, '#ecfdf5');
+
+  // Right golden healing censer staff
+  px(23, 7, 2, 29, '#c89b44');
+  px(21, 5, 6, 5, '#10b981');
+  px(22, 6, 4, 3, '#a7f3d0');
+  px(23, 7, 2, 1, '#ffffff');
+
+  return finalizePixelTexture(canvas);
+}
+
+/**
+ * Crisp 44x52 pixel-art Lava Golem Lord boss sprite (obsidian basalt armor + blazing magma core).
+ */
+export function createLavaGolemBossSpriteTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(44, 52);
+  ctx.clearRect(0, 0, 44, 52);
+  const px = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Volcanic crown horns
+  px(12, 2, 4, 7, '#f97316');
+  px(28, 2, 4, 7, '#f97316');
+  px(13, 1, 2, 3, '#fef08a');
+  px(29, 1, 2, 3, '#fef08a');
+
+  // Massive basalt head
+  px(13, 7, 18, 11, '#0c0a09');
+  px(15, 8, 14, 9, '#292524');
+  px(16, 9, 12, 7, '#44403c');
+  // Blazing molten eyes & lava jaw crack
+  px(17, 11, 3, 2, '#fef08a');
+  px(24, 11, 3, 2, '#fef08a');
+  px(18, 14, 8, 2, '#ef4444');
+  px(20, 14, 4, 1, '#fde047');
+
+  // Colossal jagged shoulders & torso
+  px(4, 15, 36, 20, '#0c0a09');
+  px(5, 16, 10, 14, '#292524'); // left pauldrons
+  px(29, 16, 10, 14, '#292524'); // right pauldrons
+  px(6, 17, 8, 5, '#57534e');
+  px(30, 17, 8, 5, '#57534e');
+  // Lava veins on shoulders
+  px(8, 22, 4, 2, '#f97316');
+  px(32, 22, 4, 2, '#f97316');
+
+  // Armored obsidian chest with blazing magma core
+  px(12, 18, 20, 17, '#1c1917');
+  px(14, 19, 16, 15, '#44403c');
+  px(17, 21, 10, 10, '#dc2626');
+  px(18, 22, 8, 8, '#f97316');
+  px(20, 24, 4, 4, '#fef08a');
+  // Cracked lava seams
+  px(14, 25, 3, 2, '#f97316');
+  px(27, 25, 3, 2, '#f97316');
+  px(21, 31, 2, 3, '#f97316');
+
+  // Heavy molten fists
+  px(2, 29, 9, 11, '#0c0a09');
+  px(3, 30, 7, 9, '#44403c');
+  px(4, 34, 5, 4, '#f97316');
+  px(5, 35, 3, 2, '#fef08a');
+
+  px(33, 29, 9, 11, '#0c0a09');
+  px(34, 30, 7, 9, '#44403c');
+  px(35, 34, 5, 4, '#f97316');
+  px(36, 35, 3, 2, '#fef08a');
+
+  // Thick basalt pillar legs
+  px(12, 35, 8, 15, '#0c0a09');
+  px(13, 36, 6, 13, '#292524');
+  px(14, 41, 4, 2, '#ef4444');
+
+  px(24, 35, 8, 15, '#0c0a09');
+  px(25, 36, 6, 13, '#292524');
+  px(26, 41, 4, 2, '#ef4444');
+
+  return finalizePixelTexture(canvas);
+}
+
+
 

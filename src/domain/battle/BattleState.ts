@@ -16,6 +16,7 @@ import {
   applyDamageToEnemy,
   applySlowToEnemy,
   createEnemyFromSpec,
+  isBossArchetype,
   stepEnemyStateMachine,
   type EnemyEntity,
   type RoomModifierId,
@@ -159,6 +160,23 @@ export type BattleEvent =
       readonly pos: LogicalPos;
       readonly damage: number;
       readonly shieldRestored: number;
+    }
+  | {
+      readonly kind: 'bomber_exploded';
+      readonly tick: number;
+      readonly bomberId: number;
+      readonly pos: LogicalPos;
+      readonly splashDamage: number;
+      readonly hitCount: number;
+    }
+  | {
+      readonly kind: 'enemy_healed';
+      readonly tick: number;
+      readonly healerId: number;
+      readonly targetId: number;
+      readonly targetNameKo: string;
+      readonly amount: number;
+      readonly pos: LogicalPos;
     }
   | {
       readonly kind: 'boss_phase_changed';
@@ -1097,7 +1115,7 @@ export class BattleState {
 
   private checkBossPhaseTransition(): void {
     for (const enemy of this.enemies) {
-      if (!enemy.alive || enemy.archetype !== 'boss' || enemy.bossPhase !== 1) continue;
+      if (!enemy.alive || !isBossArchetype(enemy.archetype) || enemy.bossPhase !== 1) continue;
       if (enemy.hp <= enemy.maxHp * 0.5) {
         enemy.bossPhase = 2;
         enemy.windupDurationTicks = Math.max(30, Math.round(enemy.windupDurationTicks * 0.78));
@@ -1199,6 +1217,33 @@ export class BattleState {
       enemyNameKo: enemy.nameKo,
       pos: { x: enemy.x, d: enemy.d },
     });
+
+    // Bomber volatile chain-explosion when slain by the player!
+    if (enemy.archetype === 'bomber') {
+      const pos: LogicalPos = { x: enemy.x, d: enemy.d };
+      const blastRadius = 0.38;
+      let splashDamage = 0;
+      let hitCount = 0;
+      for (const other of this.enemies) {
+        if (!other.alive || other.id === enemy.id) continue;
+        if (logicalGroundDistance(pos, { x: other.x, d: other.d }) <= blastRadius) {
+          const res = applyDamageToEnemy(other, 18, { isDirectProjectile: false });
+          splashDamage += res.dealt;
+          this.totalDamageDealt += res.dealt;
+          hitCount += 1;
+          if (res.killed) this.onEnemyKilled(other);
+        }
+      }
+      this.triggerOilIgnitionAt(pos, blastRadius);
+      this.tickEvents.push({
+        kind: 'bomber_exploded',
+        tick: this.currentTick,
+        bomberId: enemy.id,
+        pos,
+        splashDamage,
+        hitCount,
+      });
+    }
   }
 
   private advanceEnemies(): void {
@@ -1222,18 +1267,56 @@ export class BattleState {
         const aliveCount = this.enemies.filter((e) => e.alive).length + newSummons.length;
         if (aliveCount < 4) {
           const laneX = this.rng.next() < 0.5 ? -0.46 : 0.46;
-          newSummons.push(
-            createEnemyFromSpec(this.nextEnemyId++, {
-              nameKo: '소환된 해골',
-              archetype: 'skeleton',
-              x: laneX,
-              d: 0.88,
-              maxHp: 30,
-              attackDamage: 10,
-              moveSpeedPerSec: 0.13,
-              windupSec: 2.5,
-            }),
-          );
+          if (enemy.archetype === 'boss_golem') {
+            newSummons.push(
+              createEnemyFromSpec(this.nextEnemyId++, {
+                nameKo: '소환된 폭탄 고블린',
+                archetype: 'bomber',
+                x: laneX,
+                d: 0.86,
+                maxHp: 24,
+                attackDamage: 18,
+                moveSpeedPerSec: 0.165,
+                windupSec: 2.1,
+              }),
+            );
+          } else {
+            newSummons.push(
+              createEnemyFromSpec(this.nextEnemyId++, {
+                nameKo: '소환된 해골',
+                archetype: 'skeleton',
+                x: laneX,
+                d: 0.88,
+                maxHp: 30,
+                attackDamage: 10,
+                moveSpeedPerSec: 0.13,
+                windupSec: 2.5,
+              }),
+            );
+          }
+        }
+      }
+
+      if (res.shouldHealAlly) {
+        const wounded = this.enemies
+          .filter((e) => e.alive && e.hp < e.maxHp)
+          .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id);
+        const healTarget = wounded.find((e) => e.id !== enemy.id) ?? wounded[0];
+        if (healTarget) {
+          const before = healTarget.hp;
+          healTarget.hp = Math.min(healTarget.maxHp, healTarget.hp + 14);
+          const healed = healTarget.hp - before;
+          if (healed > 0) {
+            this.tickEvents.push({
+              kind: 'enemy_healed',
+              tick: this.currentTick,
+              healerId: enemy.id,
+              targetId: healTarget.id,
+              targetNameKo: healTarget.nameKo,
+              amount: healed,
+              pos: { x: healTarget.x, d: healTarget.d },
+            });
+          }
         }
       }
 
@@ -1252,6 +1335,15 @@ export class BattleState {
       if (res.struckPlayer) {
         this.lastGlobalStrikeTick = this.currentTick;
         this.applyStrikeToPlayer(enemy.id, enemy.nameKo, res.damage);
+        if (res.selfDestructed) {
+          this.tickEvents.push({
+            kind: 'enemy_died',
+            tick: this.currentTick,
+            enemyId: enemy.id,
+            enemyNameKo: enemy.nameKo,
+            pos: { x: enemy.x, d: enemy.d },
+          });
+        }
         if (this.roomStatus !== 'active') return;
       }
     }

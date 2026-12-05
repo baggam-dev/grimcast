@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_RUN_STATS,
+  RunStatsService,
+} from '../../src/infrastructure/RunStatsService.ts';
 import type { StorageLike } from '../../src/infrastructure/SaveService.ts';
 import {
   DEFAULT_USER_SETTINGS,
@@ -59,5 +63,42 @@ describe('SettingsService (Stage E-M1)', () => {
     storage.setItem('grimcast.settings.v1', '{not-valid-json');
     const svc = new SettingsService(storage);
     expect(svc.load()).toEqual(DEFAULT_USER_SETTINGS);
+  });
+});
+
+describe('RunStatsService (Title Screen Records)', () => {
+  it('accumulates runs, victories, bestRoomsCleared, and lastBossDefeatedKo', () => {
+    const storage = createMemoryStorage();
+    const svc = new RunStatsService(storage);
+    expect(svc.load()).toEqual(DEFAULT_RUN_STATS);
+
+    const afterDefeat = svc.recordRunEnd({
+      victory: false,
+      roomsCleared: 3,
+      totalDamageDealt: 240,
+    });
+    expect(afterDefeat).toEqual({
+      totalRuns: 1,
+      victories: 0,
+      bestRoomsCleared: 3,
+      bestDamageDealt: 240,
+      lastBossDefeatedKo: null,
+    });
+
+    const afterWin = svc.recordRunEnd({
+      victory: true,
+      roomsCleared: 7,
+      totalDamageDealt: 890,
+      bossNameKo: '용암 골렘 군주',
+    });
+    expect(afterWin).toEqual({
+      totalRuns: 2,
+      victories: 1,
+      bestRoomsCleared: 7,
+      bestDamageDealt: 890,
+      lastBossDefeatedKo: '용암 골렘 군주',
+    });
+
+    expect(new RunStatsService(storage).load()).toEqual(afterWin);
   });
 });
