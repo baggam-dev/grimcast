@@ -91,6 +91,17 @@ async function main() {
 
     await page.click('[data-testid="title-start-btn"]');
     await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'draft',
+      null,
+      { timeout: 5000 },
+    );
+    await page.click('[data-testid="draft-reroll-btn"]');
+    await page.click('[data-testid="draft-slot-0"]');
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: resolve(OUT_DIR, '00b-starter-draft.png') });
+    await page.click('[data-testid="draft-choice-0"]');
+    await page.click('[data-testid="draft-confirm-btn"]');
+    await page.waitForFunction(
       () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'none',
       null,
       { timeout: 5000 },

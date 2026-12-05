@@ -43,6 +43,8 @@ const DRAG_THRESHOLD_PX = 10;
 
 function getCardSvg(theme: CardDefinition['theme'], cardId?: string): string {
   if (cardId === 'meteor') return PIXEL_ICONS.meteor;
+  if (cardId === 'chain_lightning' || cardId === 'thunderstorm') return PIXEL_ICONS.lightning;
+  if (cardId === 'siphon') return PIXEL_ICONS.siphon;
   switch (theme) {
     case 'fire':
       return PIXEL_ICONS.fire;
@@ -107,6 +109,12 @@ export class BattleHud {
   private titleSaveBoxEl!: HTMLElement;
   private titleContinueBtnEl!: HTMLButtonElement;
   private titleStartBtnEl!: HTMLButtonElement;
+  private draftOverlayEl!: HTMLElement;
+  private draftGridEl!: HTMLElement;
+  private draftRerollBtnEl!: HTMLButtonElement;
+  private draftSwapCountEl!: HTMLElement;
+  private draftSwapBarEl!: HTMLElement;
+  private draftSwapChoicesEl!: HTMLElement;
   private guideOverlayEl!: HTMLElement;
   private continueOverlayEl!: HTMLElement;
   private continueSummaryEl!: HTMLElement;
@@ -354,6 +362,66 @@ export class BattleHud {
                 <span class="px-tile-label">사운드 / 설정</span>
               </button>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Starter Deck Random Draft Modal (3 Full Rerolls + 3 Pick-1-of-3 Swaps) -->
+      <div class="modal-backdrop" data-el="draft-overlay" data-testid="draft-overlay" data-hud-interactive="true">
+        <div class="modal-card xwide draft-modal-card" data-hud-interactive="true">
+          <div class="draft-header">
+            <div class="draft-title-col">
+              <h3>🎲 출발 덱 드래프트 (10장)</h3>
+              <span class="draft-sub">카드를 탭하면 3택1로 개별 교체할 수 있습니다</span>
+            </div>
+            <div class="draft-controls">
+              <span class="draft-swap-pill" data-el="draft-swap-count" data-testid="draft-swap-count">교체 3/3</span>
+              <button
+                type="button"
+                class="secondary-btn draft-reroll-btn"
+                data-el="draft-reroll-btn"
+                data-testid="draft-reroll-btn"
+                data-hud-interactive="true"
+              >
+                🎲 전체 리롤 (3/3)
+              </button>
+            </div>
+          </div>
+
+          <div class="draft-grid" data-el="draft-grid" data-testid="draft-grid"></div>
+
+          <div class="draft-swap-bar" data-el="draft-swap-bar" data-testid="draft-swap-bar">
+            <span class="draft-swap-label">교체할 카드 선택:</span>
+            <div class="draft-swap-choices" data-el="draft-swap-choices"></div>
+            <button
+              type="button"
+              class="secondary-btn draft-swap-cancel"
+              data-el="draft-swap-cancel"
+              data-hud-interactive="true"
+            >
+              취소
+            </button>
+          </div>
+
+          <div class="modal-actions horizontal draft-footer">
+            <button
+              type="button"
+              class="secondary-btn"
+              data-el="draft-back-btn"
+              data-testid="draft-back-btn"
+              data-hud-interactive="true"
+            >
+              ← 타이틀로
+            </button>
+            <button
+              type="button"
+              class="primary-btn"
+              data-el="draft-confirm-btn"
+              data-testid="draft-confirm-btn"
+              data-hud-interactive="true"
+            >
+              ⚔️ 이 덱으로 던전 입장
+            </button>
           </div>
         </div>
       </div>
@@ -606,6 +674,12 @@ export class BattleHud {
     this.titleSaveBoxEl = this.query('[data-el="title-save-box"]');
     this.titleContinueBtnEl = this.query('[data-el="title-continue-btn"]') as HTMLButtonElement;
     this.titleStartBtnEl = this.query('[data-el="title-start-btn"]') as HTMLButtonElement;
+    this.draftOverlayEl = this.query('[data-el="draft-overlay"]');
+    this.draftGridEl = this.query('[data-el="draft-grid"]');
+    this.draftRerollBtnEl = this.query('[data-el="draft-reroll-btn"]') as HTMLButtonElement;
+    this.draftSwapCountEl = this.query('[data-el="draft-swap-count"]');
+    this.draftSwapBarEl = this.query('[data-el="draft-swap-bar"]');
+    this.draftSwapChoicesEl = this.query('[data-el="draft-swap-choices"]');
     this.guideOverlayEl = this.query('[data-el="guide-overlay"]');
     this.continueOverlayEl = this.query('[data-el="continue-overlay"]');
     this.continueSummaryEl = this.query('[data-el="continue-summary"]');
@@ -645,6 +719,22 @@ export class BattleHud {
     this.titleStartBtnEl.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       this.controller.enterNewRunFromTitle();
+    });
+    this.draftRerollBtnEl.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.rerollStarterDraft();
+    });
+    this.query('[data-el="draft-swap-cancel"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.cancelDraftSwap();
+    });
+    this.query('[data-el="draft-back-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.returnToTitle();
+    });
+    this.query('[data-el="draft-confirm-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.confirmStarterDraft();
     });
     this.query('[data-el="title-guide-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -884,12 +974,31 @@ export class BattleHud {
           const isHeavy =
             evt.effectKind === 'inferno' ||
             evt.effectKind === 'blizzard' ||
+            evt.effectKind === 'thunderstorm' ||
             evt.effectKind === 'meteor';
           const isFrost = evt.effectKind === 'frost' || evt.effectKind === 'blizzard';
-          const cls = isHeavy ? 'heavy' : isFrost ? 'frost' : 'dmg';
-          const prefix = isHeavy ? (isFrost ? '❄️ ' : '🔥 ') : isFrost ? '❄️ ' : '';
+          const isLightning =
+            evt.effectKind === 'chain_lightning' || evt.effectKind === 'thunderstorm';
+          const cls = isHeavy ? 'heavy' : isFrost ? 'frost' : isLightning ? 'combo' : 'dmg';
+          const prefix = isLightning
+            ? '⚡ '
+            : isHeavy
+              ? isFrost
+                ? '❄️ '
+                : '🔥 '
+              : isFrost
+                ? '❄️ '
+                : '';
           const suffix = evt.splashHits > 1 ? ` ×${evt.splashHits}` : '';
           this.spawnFloatingText(`${prefix}-${evt.damage}${suffix}`, pt.x, pt.y - 12, cls);
+        }
+        if (evt.hpRestored && evt.hpRestored > 0) {
+          this.spawnFloatingText(
+            `+${evt.hpRestored} HP 흡수`,
+            window.innerWidth * 0.5,
+            window.innerHeight * 0.6,
+            'heal',
+          );
         }
       } else if (evt.shieldRestored > 0) {
         this.spawnFloatingText(
@@ -1188,6 +1297,7 @@ export class BattleHud {
 
     // Overlays visibility
     this.titleOverlayEl.classList.toggle('visible', snap.overlay === 'title');
+    this.draftOverlayEl.classList.toggle('visible', snap.overlay === 'draft');
     this.guideOverlayEl.classList.toggle('visible', snap.overlay === 'guide');
     this.continueOverlayEl.classList.toggle('visible', snap.overlay === 'continue');
     this.pauseOverlayEl.classList.toggle('visible', snap.overlay === 'pause');
@@ -1246,10 +1356,14 @@ export class BattleHud {
       `;
     }
 
+    const draftSig = snap.starterDraft
+      ? `${snap.starterDraft.deckDefinitionIds.join(',')}|${snap.starterDraft.rerollsRemaining}|${snap.starterDraft.swapsRemaining}|${snap.starterDraft.selectedSlotIndex}|${snap.starterDraft.swapCandidates.join(',')}`
+      : '';
     const equipSig = `${EQUIPMENT_SLOTS.map((s) => snap.equipped[s] ?? '').join(',')}|${snap.inventoryEquipmentIds.join(',')}|${snap.ownedArtifactIds.join(',')}|${snap.canSwapEquipment}|${snap.activeShopEquipment.map((e) => `${e.id}:${e.purchased}`).join(',')}|${snap.activeShopArtifact ? `${snap.activeShopArtifact.id}:${snap.activeShopArtifact.purchased}` : ''}`;
-    const modalSig = `${snap.overlay}:${snap.gold}:${snap.hp}:${snap.deckDefinitionIds.length}:${snap.currentNodeId}:${snap.discoveredCombos.join(',')}:${snap.shopRemoveUsed}:${snap.shopHealUsed}:${equipSig}`;
+    const modalSig = `${snap.overlay}:${snap.gold}:${snap.hp}:${snap.deckDefinitionIds.length}:${snap.currentNodeId}:${snap.discoveredCombos.join(',')}:${snap.shopRemoveUsed}:${snap.shopHealUsed}:${equipSig}:${draftSig}`;
     if (modalSig !== this.lastModalSignature) {
       this.lastModalSignature = modalSig;
+      if (snap.overlay === 'draft') this.renderDraftModal(snap);
       if (snap.overlay === 'reward') this.renderRewardModal(snap);
       if (snap.overlay === 'route') this.renderRouteModal(snap);
       if (snap.overlay === 'shop') this.renderShopModal(snap);
@@ -1257,6 +1371,76 @@ export class BattleHud {
       if (snap.overlay === 'codex') this.renderCodexModal(snap);
       if (snap.overlay === 'equipment') this.renderEquipmentModal(snap);
       if (snap.overlay === 'result') this.renderResultModal(snap);
+    }
+  }
+
+  private renderDraftModal(snap: BattleHudSnapshot): void {
+    const draft = snap.starterDraft;
+    if (!draft) return;
+
+    this.draftRerollBtnEl.disabled = draft.rerollsRemaining <= 0;
+    this.draftRerollBtnEl.textContent = `🎲 전체 리롤 (${draft.rerollsRemaining}/3)`;
+    this.draftSwapCountEl.textContent = `개별 교체 ${draft.swapsRemaining}/3`;
+
+    // Count duplicate fusion-eligible cards to highlight synergy pairs
+    const counts = new Map<string, number>();
+    for (const id of draft.deckDefinitionIds) {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+
+    this.draftGridEl.innerHTML = '';
+    draft.deckDefinitionIds.forEach((defId, idx) => {
+      const def = snap.catalog[defId];
+      if (!def) return;
+      const isSelected = draft.selectedSlotIndex === idx;
+      const isFusionPair = Boolean(def.fusionResultId && (counts.get(defId) ?? 0) >= 2);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `draft-card theme-${def.theme} ${isSelected ? 'selected' : ''} ${isFusionPair ? 'paired' : ''}`;
+      btn.disabled = draft.swapsRemaining <= 0;
+      btn.dataset.hudInteractive = 'true';
+      btn.dataset.testid = `draft-slot-${idx}`;
+      btn.innerHTML = `
+        <span class="draft-card-cost">${def.manaCost}</span>
+        <div class="card-icon">${getCardSvg(def.theme, def.id)}</div>
+        <strong>${def.nameKo}</strong>
+        <span class="draft-card-desc">${def.shortDescKo}</span>
+      `;
+      btn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        this.controller.selectDraftSlot(idx);
+      });
+      this.draftGridEl.appendChild(btn);
+    });
+
+    const showSwapBar =
+      draft.selectedSlotIndex !== null &&
+      draft.swapCandidates.length > 0 &&
+      draft.swapsRemaining > 0;
+    this.draftSwapBarEl.classList.toggle('visible', showSwapBar);
+    if (showSwapBar) {
+      this.draftSwapChoicesEl.innerHTML = '';
+      draft.swapCandidates.forEach((candId, cIdx) => {
+        const def = snap.catalog[candId];
+        if (!def) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'draft-choice-btn';
+        btn.dataset.hudInteractive = 'true';
+        btn.dataset.testid = `draft-choice-${cIdx}`;
+        btn.innerHTML = `
+          <div class="card-icon">${getCardSvg(def.theme, def.id)}</div>
+          <div class="draft-choice-meta">
+            <strong>${def.nameKo} (${def.manaCost})</strong>
+            <span>${def.shortDescKo}</span>
+          </div>
+        `;
+        btn.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          this.controller.applyDraftSwap(candId);
+        });
+        this.draftSwapChoicesEl.appendChild(btn);
+      });
     }
   }
 

@@ -68,6 +68,9 @@ export interface ScheduledEffect {
     | 'inferno'
     | 'frost'
     | 'blizzard'
+    | 'chain_lightning'
+    | 'thunderstorm'
+    | 'siphon'
     | 'oil'
     | 'tornado'
     | 'shield_charge'
@@ -492,9 +495,9 @@ export class BattleState {
         ? METEOR_DELAY_TICKS
         : effectKind === 'fireball'
           ? 6
-          : effectKind === 'inferno' || effectKind === 'blizzard'
+          : effectKind === 'inferno' || effectKind === 'blizzard' || effectKind === 'thunderstorm'
             ? 8
-            : effectKind === 'frost'
+            : effectKind === 'frost' || effectKind === 'chain_lightning' || effectKind === 'siphon'
               ? 3
               : effectKind === 'oil' || effectKind === 'tornado'
                 ? 3
@@ -523,9 +526,11 @@ export class BattleState {
       const comboId: ComboId =
         def.id === 'blizzard'
           ? 'frost_fusion'
-          : def.id === 'bastion'
-            ? 'shield_fusion'
-            : 'fireball_fusion';
+          : def.id === 'thunderstorm'
+            ? 'lightning_fusion'
+            : def.id === 'bastion'
+              ? 'shield_fusion'
+              : 'fireball_fusion';
       this.tickEvents.push({
         kind: 'combo_triggered',
         tick: this.currentTick,
@@ -543,6 +548,12 @@ export class BattleState {
         return 'frost';
       case 'blizzard':
         return 'blizzard';
+      case 'chain_lightning':
+        return 'chain_lightning';
+      case 'thunderstorm':
+        return 'thunderstorm';
+      case 'siphon':
+        return 'siphon';
       case 'oil':
         return 'oil';
       case 'tornado':
@@ -925,6 +936,160 @@ export class BattleState {
           damage: totalDamage,
           splashHits: hitCount,
           shieldRestored: 0,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'thunderstorm' && effect.fallbackPos) {
+        const radius = Math.max(0.28, 0.48 + radiusBonus + this.stats.fusionRadiusBonus);
+        const dmg = Math.max(1, 30 + sp + this.stats.fusionDamageBonus);
+        let totalDamage = 0;
+        let hitCount = 0;
+        for (const enemy of this.enemies) {
+          if (!enemy.alive) continue;
+          if (logicalGroundDistance(effect.fallbackPos, { x: enemy.x, d: enemy.d }) <= radius) {
+            const res = applyDamageToEnemy(enemy, dmg, { isDirectProjectile: false });
+            totalDamage += res.dealt;
+            this.totalDamageDealt += res.dealt;
+            hitCount += 1;
+            if (res.killed) {
+              this.onEnemyKilled(enemy);
+            } else {
+              applySlowToEnemy(enemy, 0.5, Math.round(3.0 * TICK_RATE));
+            }
+          }
+        }
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'thunderstorm',
+          enemyId: null,
+          pos: effect.fallbackPos,
+          damage: totalDamage,
+          splashHits: hitCount,
+          shieldRestored: 0,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'chain_lightning') {
+        let primary: EnemyEntity | undefined;
+        let impactPos: LogicalPos | null = effect.fallbackPos;
+        if (effect.target.kind === 'enemy') {
+          const targetId = effect.target.enemyId;
+          primary = this.enemies.find((e) => e.id === targetId && e.alive);
+          if (primary) impactPos = { x: primary.x, d: primary.d };
+        } else if (impactPos) {
+          const snapRadius = Math.max(0.22, 0.3 + radiusBonus);
+          primary = this.enemies
+            .filter((e) => e.alive && logicalGroundDistance(impactPos!, { x: e.x, d: e.d }) <= snapRadius)
+            .sort(
+              (a, b) =>
+                logicalGroundDistance(impactPos!, { x: a.x, d: a.d }) -
+                  logicalGroundDistance(impactPos!, { x: b.x, d: b.d }) || a.id - b.id,
+            )[0];
+          if (primary) impactPos = { x: primary.x, d: primary.d };
+        }
+
+        let totalDamage = 0;
+        let hitCount = 0;
+        if (primary && primary.alive) {
+          const primaryPos: LogicalPos = { x: primary.x, d: primary.d };
+          // Lightning arcs bypass frontGuard
+          const res = applyDamageToEnemy(primary, Math.max(1, 14 + sp), {
+            isDirectProjectile: false,
+          });
+          totalDamage += res.dealt;
+          this.totalDamageDealt += res.dealt;
+          hitCount += 1;
+          if (res.killed) this.onEnemyKilled(primary);
+
+          const chainTargets = this.enemies
+            .filter(
+              (e) =>
+                e.alive &&
+                e.id !== primary!.id &&
+                logicalGroundDistance(primaryPos, { x: e.x, d: e.d }) <= 0.58,
+            )
+            .sort(
+              (a, b) =>
+                logicalGroundDistance(primaryPos, { x: a.x, d: a.d }) -
+                  logicalGroundDistance(primaryPos, { x: b.x, d: b.d }) || a.id - b.id,
+            )
+            .slice(0, 2);
+
+          for (const chained of chainTargets) {
+            const cRes = applyDamageToEnemy(chained, Math.max(1, 10 + sp), {
+              isDirectProjectile: false,
+            });
+            totalDamage += cRes.dealt;
+            this.totalDamageDealt += cRes.dealt;
+            hitCount += 1;
+            if (cRes.killed) this.onEnemyKilled(chained);
+          }
+        }
+
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'chain_lightning',
+          enemyId: primary?.id ?? null,
+          pos: impactPos,
+          damage: totalDamage,
+          splashHits: hitCount,
+          shieldRestored: 0,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'siphon') {
+        let primary: EnemyEntity | undefined;
+        let impactPos: LogicalPos | null = effect.fallbackPos;
+        if (effect.target.kind === 'enemy') {
+          const targetId = effect.target.enemyId;
+          primary = this.enemies.find((e) => e.id === targetId && e.alive);
+          if (primary) impactPos = { x: primary.x, d: primary.d };
+        } else if (impactPos) {
+          const snapRadius = Math.max(0.2, 0.28 + radiusBonus);
+          primary = this.enemies
+            .filter((e) => e.alive && logicalGroundDistance(impactPos!, { x: e.x, d: e.d }) <= snapRadius)
+            .sort(
+              (a, b) =>
+                logicalGroundDistance(impactPos!, { x: a.x, d: a.d }) -
+                  logicalGroundDistance(impactPos!, { x: b.x, d: b.d }) || a.id - b.id,
+            )[0];
+          if (primary) impactPos = { x: primary.x, d: primary.d };
+        }
+
+        let totalDamage = 0;
+        let hpRestored = 0;
+        let guarded = false;
+        if (primary && primary.alive) {
+          const res = applyDamageToEnemy(primary, Math.max(1, 14 + sp), {
+            isDirectProjectile: true,
+          });
+          guarded = res.guarded;
+          totalDamage += res.dealt;
+          this.totalDamageDealt += res.dealt;
+          if (res.dealt > 0) {
+            const beforeHp = this.vitals.hp;
+            this.vitals.hp = Math.min(this.vitals.maxHp, this.vitals.hp + 7);
+            hpRestored = this.vitals.hp - beforeHp;
+          }
+          if (res.killed) this.onEnemyKilled(primary);
+        }
+
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'siphon',
+          enemyId: primary?.id ?? null,
+          pos: impactPos,
+          damage: totalDamage,
+          splashHits: 0,
+          shieldRestored: 0,
+          hpRestored,
+          guarded,
         });
         continue;
       }

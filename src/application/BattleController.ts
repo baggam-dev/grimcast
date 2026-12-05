@@ -47,6 +47,10 @@ import {
   type RunSaveData,
 } from '../domain/run/RunSaveData.ts';
 import {
+  StarterDeckDraft,
+  type StarterDeckDraftState,
+} from '../domain/run/StarterDeckDraft.ts';
+import {
   INITIAL_SELECTION_STATE,
   cancelSelection,
   selectCardInHand,
@@ -72,6 +76,7 @@ import { TelemetryLogger } from '../infrastructure/TelemetryLogger.ts';
 export type OverlayMode =
   | 'none'
   | 'title'
+  | 'draft'
   | 'guide'
   | 'continue'
   | 'pause'
@@ -118,6 +123,7 @@ export interface BattleHudSnapshot {
   readonly savedRunPreview: SavedRunPreview | null;
   readonly userSettings: UserSettings;
   readonly runStats: RunStats;
+  readonly starterDraft: StarterDeckDraftState | null;
   readonly handSlots: readonly (CardInstance | null)[];
   readonly drawCount: number;
   readonly discardCount: number;
@@ -184,6 +190,7 @@ export class BattleController {
   private pendingSave: { data: RunSaveData; recoveredFromBackup: boolean } | null = null;
   private userSettings: UserSettings;
   private runStats: RunStats;
+  private starterDraft: StarterDeckDraft | null = null;
   private isRunVictory = false;
   private hoverLogical: LogicalPos | null = null;
   private hoverEnemyId: number | null = null;
@@ -319,6 +326,7 @@ export class BattleController {
       savedRunPreview,
       userSettings: { ...this.userSettings },
       runStats: { ...this.runStats },
+      starterDraft: this.starterDraft ? this.starterDraft.getState() : null,
       handSlots: this.battle.deck.handSlots,
       drawCount: this.battle.deck.drawPile.length,
       discardCount: this.battle.deck.discardPile.length,
@@ -774,11 +782,62 @@ export class BattleController {
     this.sound.playSelect();
     this.pendingSave = null;
     this.saveService.clear();
-    this.startNewRun();
+    this.openStarterDraft();
+  }
+
+  openStarterDraft(): void {
+    this.clock.setPaused(true);
+    this.runSeed = ((Date.now() & 0xffff) ^ Math.floor(Math.random() * 0x7fffff)) + 1;
+    this.starterDraft = new StarterDeckDraft(this.runSeed);
+    this.selection = INITIAL_SELECTION_STATE;
+    this.isDraggingCard = false;
+    this.returnOverlay = 'none';
+    this.overlay = 'draft';
+    this.statusMessage = '🎲 출발 덱 드래프트 — 전체 리롤(3회) 또는 카드 탭 후 3택1 교체(3회)';
+    this.emitSnapshot();
+  }
+
+  rerollStarterDraft(): void {
+    if (!this.starterDraft || this.overlay !== 'draft') return;
+    if (this.starterDraft.rerollAll()) {
+      this.sound.playSelect();
+      this.emitSnapshot();
+    }
+  }
+
+  selectDraftSlot(slotIndex: number): void {
+    if (!this.starterDraft || this.overlay !== 'draft') return;
+    if (this.starterDraft.selectSlotForSwap(slotIndex)) {
+      this.sound.playSelect();
+      this.emitSnapshot();
+    }
+  }
+
+  cancelDraftSwap(): void {
+    if (!this.starterDraft || this.overlay !== 'draft') return;
+    this.starterDraft.cancelSwapSelection();
+    this.emitSnapshot();
+  }
+
+  applyDraftSwap(candidateId: string): void {
+    if (!this.starterDraft || this.overlay !== 'draft') return;
+    if (this.starterDraft.applySwapChoice(candidateId)) {
+      this.sound.playCombo();
+      this.emitSnapshot();
+    }
+  }
+
+  confirmStarterDraft(): void {
+    if (!this.starterDraft || this.overlay !== 'draft') return;
+    this.sound.playSelect();
+    const deckIds = this.starterDraft.getState().deckDefinitionIds;
+    this.starterDraft = null;
+    this.startNewRun(deckIds, this.runSeed);
   }
 
   returnToTitle(): void {
     this.clock.setPaused(true);
+    this.starterDraft = null;
     this.selection = INITIAL_SELECTION_STATE;
     this.isDraggingCard = false;
     this.returnOverlay = 'none';
@@ -1064,11 +1123,16 @@ export class BattleController {
     this.startNewRun();
   }
 
-  startNewRun(): void {
+  startNewRun(deckDefinitionIds?: readonly string[], fixedSeed?: number): void {
     this.pendingSave = null;
     this.saveService.clear();
-    this.runSeed = ((Date.now() & 0xffff) ^ Math.floor(Math.random() * 0x7fffff)) + 1;
-    this.run = new RunState({ seed: this.runSeed, config: this.config });
+    this.runSeed =
+      fixedSeed ?? (((Date.now() & 0xffff) ^ Math.floor(Math.random() * 0x7fffff)) + 1);
+    this.run = new RunState({
+      seed: this.runSeed,
+      config: this.config,
+      deckDefinitionIds,
+    });
     this.isRunVictory = false;
     this.startBattleForCurrentNode();
     this.emitSnapshot();

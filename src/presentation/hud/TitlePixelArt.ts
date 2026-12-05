@@ -350,6 +350,26 @@ export const PIXEL_ICONS = {
     <rect x="12" y="3" width="1" height="1" fill="#a7f3d0"/>
     <rect x="12" y="12" width="1" height="1" fill="#fef08a"/>
   </svg>`,
+
+  lightning: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="8" y="1" width="4" height="2" fill="#38bdf8"/>
+    <rect x="6" y="3" width="5" height="2" fill="#38bdf8"/>
+    <rect x="4" y="5" width="8" height="3" fill="#fde047"/>
+    <rect x="5" y="6" width="6" height="1" fill="#ffffff"/>
+    <rect x="7" y="8" width="5" height="2" fill="#facc15"/>
+    <rect x="5" y="10" width="5" height="2" fill="#38bdf8"/>
+    <rect x="4" y="12" width="4" height="2" fill="#38bdf8"/>
+    <rect x="3" y="14" width="3" height="1" fill="#e0f2fe"/>
+  </svg>`,
+
+  siphon: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="5" y="2" width="6" height="2" fill="#be123c"/>
+    <rect x="3" y="4" width="10" height="6" fill="#9f1239"/>
+    <rect x="5" y="10" width="6" height="4" fill="#059669"/>
+    <rect x="5" y="5" width="6" height="4" fill="#f43f5e"/>
+    <rect x="6" y="6" width="4" height="3" fill="#34d399"/>
+    <rect x="7" y="7" width="2" height="1" fill="#fef08a"/>
+  </svg>`,
 } as const;
 
 /**

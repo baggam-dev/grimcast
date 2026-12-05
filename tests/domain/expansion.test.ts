@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { BattleState } from '../../src/domain/battle/BattleState.ts';
+import { STAGE_B_CARD_CATALOG } from '../../src/domain/cards/CardCatalog.ts';
 import {
   buildWavesForRoom,
   rollRoomModifier,
 } from '../../src/domain/enemies/EnemyStateMachine.ts';
 import { RunState, STAGE_C_ROUTE_GRAPH } from '../../src/domain/run/RunState.ts';
+import { StarterDeckDraft } from '../../src/domain/run/StarterDeckDraft.ts';
 
 describe('Dungeon Expansion (7-tier map, Goblin, Heal card, Room Modifiers)', () => {
   it('connects all 7 dungeon tiers from room_1 through Tier 5/6 to boss_room', () => {
@@ -328,5 +330,123 @@ describe('Dungeon Expansion (7-tier map, Goblin, Heal card, Room Modifiers)', ()
     golem.hp = Math.floor(golem.maxHp * 0.5);
     const evts = golemBattle.stepTick();
     expect(evts.some((e) => e.kind === 'boss_phase_changed' && e.bossNameKo === '용암 골렘 군주')).toBe(true);
+  });
+
+  it('generates balanced 10-card starter decks with 3 full rerolls and 3 pick-1-of-3 swaps', () => {
+    const draft = new StarterDeckDraft(424242);
+    const initial = draft.getState();
+    expect(initial.deckDefinitionIds.length).toBe(10);
+    expect(initial.rerollsRemaining).toBe(3);
+    expect(initial.swapsRemaining).toBe(3);
+
+    // Every card in the rolled deck exists in catalog and has at most 1 meteor
+    expect(initial.deckDefinitionIds.every((id) => Boolean(STAGE_B_CARD_CATALOG[id]))).toBe(true);
+    expect(initial.deckDefinitionIds.filter((id) => id === 'meteor').length).toBeLessThanOrEqual(1);
+
+    // Perform 3 full rerolls; 4th should return false
+    expect(draft.rerollAll()).toBe(true);
+    expect(draft.rerollAll()).toBe(true);
+    expect(draft.rerollAll()).toBe(true);
+    expect(draft.rerollAll()).toBe(false);
+    expect(draft.getState().rerollsRemaining).toBe(0);
+
+    // Perform 3 pick-1-of-3 swaps; 4th slot selection should return false
+    for (let s = 0; s < 3; s++) {
+      const beforeId = draft.getState().deckDefinitionIds[s];
+      expect(draft.selectSlotForSwap(s)).toBe(true);
+      const st = draft.getState();
+      expect(st.swapCandidates.length).toBe(3);
+      expect(st.swapCandidates.includes(beforeId)).toBe(false);
+      const chosen = st.swapCandidates[0];
+      expect(draft.applySwapChoice(chosen)).toBe(true);
+      expect(draft.getState().deckDefinitionIds[s]).toBe(chosen);
+    }
+    expect(draft.getState().swapsRemaining).toBe(0);
+    expect(draft.selectSlotForSwap(4)).toBe(false);
+  });
+
+  it('casts Chain Lightning (bypasses frontGuard + chains to 2 allies), fuses Thunderstorm, and Siphon drains HP', () => {
+    const battle = new BattleState({
+      seed: 1234,
+      initialHp: 75,
+      deckDefinitionIds: ['chain_lightning', 'chain_lightning', 'siphon', 'fireball', 'frost'],
+      waves: [
+        {
+          waveNumber: 1,
+          enemies: [
+            { nameKo: '방패병', archetype: 'shieldbearer', x: 0.0, d: 0.55, maxHp: 80, attackDamage: 12, moveSpeedPerSec: 0, windupSec: 3.0 },
+            { nameKo: '해골 A', archetype: 'skeleton', x: -0.25, d: 0.6, maxHp: 60, attackDamage: 10, moveSpeedPerSec: 0, windupSec: 3.0 },
+            { nameKo: '해골 B', archetype: 'skeleton', x: 0.28, d: 0.62, maxHp: 60, attackDamage: 10, moveSpeedPerSec: 0, windupSec: 3.0 },
+          ],
+        },
+      ],
+    });
+    battle.mana = 10;
+    const shieldbearer = battle.enemies[0];
+    const skelA = battle.enemies[1];
+    const skelB = battle.enemies[2];
+
+    // 1) Cast single Chain Lightning on shieldbearer -> 14 full dmg (ignores frontGuard) + 10 each to skelA & skelB
+    const lightnings = battle.deck.handSlots.filter((c) => c?.definitionId === 'chain_lightning');
+    expect(lightnings.length).toBe(2);
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: {
+        selectedInstanceIds: [lightnings[0]!.instanceId],
+        target: { kind: 'enemy', enemyId: shieldbearer.id },
+      },
+    });
+    for (let i = 0; i < 6; i++) battle.stepTick();
+    expect(shieldbearer.hp).toBe(66);
+    expect(skelA.hp).toBe(50);
+    expect(skelB.hp).toBe(50);
+
+    // 2) Cast Siphon on skelA -> deals 14 dmg (50 -> 36) and restores +7 HP to player (75 -> 82)
+    battle.mana = 10;
+    const siphon = battle.deck.handSlots.find((c) => c?.definitionId === 'siphon');
+    expect(siphon).toBeDefined();
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: {
+        selectedInstanceIds: [siphon!.instanceId],
+        target: { kind: 'enemy', enemyId: skelA.id },
+      },
+    });
+    for (let i = 0; i < 6; i++) battle.stepTick();
+    expect(skelA.hp).toBe(36);
+    expect(battle.vitals.hp).toBe(82);
+
+    // 3) Fuse chain_lightning×2 -> Thunderstorm (30 AoE + slow + lightning_fusion combo)
+    const battle2 = new BattleState({
+      seed: 1235,
+      deckDefinitionIds: ['chain_lightning', 'chain_lightning', 'fireball', 'frost', 'oil'],
+      waves: [
+        {
+          waveNumber: 1,
+          enemies: [
+            { nameKo: '해골 A', archetype: 'skeleton', x: -0.1, d: 0.6, maxHp: 60, attackDamage: 10, moveSpeedPerSec: 0, windupSec: 3.0 },
+            { nameKo: '해골 B', archetype: 'skeleton', x: 0.15, d: 0.62, maxHp: 60, attackDamage: 10, moveSpeedPerSec: 0, windupSec: 3.0 },
+          ],
+        },
+      ],
+    });
+    battle2.mana = 10;
+    const pair = battle2.deck.handSlots.filter((c) => c?.definitionId === 'chain_lightning');
+    battle2.enqueueCommand({
+      kind: 'cast',
+      command: {
+        selectedInstanceIds: [pair[0]!.instanceId, pair[1]!.instanceId],
+        target: { kind: 'ground', x: 0.0, d: 0.6 },
+      },
+    });
+    let sawLightningFusion = false;
+    for (let i = 0; i < 12; i++) {
+      const evts = battle2.stepTick();
+      if (evts.some((e) => e.kind === 'combo_triggered' && e.comboId === 'lightning_fusion')) {
+        sawLightningFusion = true;
+      }
+    }
+    expect(sawLightningFusion).toBe(true);
+    expect(battle2.enemies.every((e) => e.hp === 30 && e.slowFactor >= 0.5)).toBe(true);
   });
 });

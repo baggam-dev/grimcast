@@ -45,6 +45,7 @@ export type ComboId =
   | 'oil_ignition'
   | 'fireball_fusion'
   | 'frost_fusion'
+  | 'lightning_fusion'
   | 'shield_fusion'
   | 'projectile_reflect';
 
@@ -69,6 +70,11 @@ export const COMBO_CODEX_CATALOG: Readonly<Record<ComboId, ComboCodexEntry>> = O
     id: 'frost_fusion',
     titleKo: '서리 합성 → 빙하 폭풍',
     ruleKo: '서리 2장을 함께 선택하면 넓은 범위의 적에게 24 피해와 5초 강한 빙결 둔화를 거는 빙하 폭풍(비용 4)을 시전합니다.',
+  },
+  lightning_fusion: {
+    id: 'lightning_fusion',
+    titleKo: '연쇄 번개 합성 → 뇌전 폭풍',
+    ruleKo: '연쇄 번개 2장을 함께 선택하면 방패를 무시하고 넓은 범위에 30 피해 + 3초 감전 둔화를 거는 뇌전 폭풍(비용 5)을 시전합니다.',
   },
   shield_fusion: {
     id: 'shield_fusion',
@@ -388,13 +394,19 @@ export class RunState {
   public shopRemoveUsed = false;
   public shopHealUsed = false;
 
-  constructor(options?: { seed?: number; config?: BalanceConfig }) {
+  constructor(options?: {
+    seed?: number;
+    config?: BalanceConfig;
+    deckDefinitionIds?: readonly string[];
+  }) {
     this.seed = options?.seed ?? 2026;
     this.config = options?.config ?? DEFAULT_BALANCE_CONFIG;
     this.rng = new SeededRng(this.seed);
     this.hp = this.config.maxHp;
     this.maxHp = this.config.maxHp;
-    this.deckDefinitionIds = [...getStarterDeckDefinitionIds(this.config.starterDeckPreset)];
+    this.deckDefinitionIds = options?.deckDefinitionIds
+      ? [...options.deckDefinitionIds]
+      : [...getStarterDeckDefinitionIds(this.config.starterDeckPreset)];
     this.equipped = createStarterLoadout();
   }
 

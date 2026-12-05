@@ -962,11 +962,14 @@ export class DungeonScene {
       const isHeavy =
         evt.effectKind === 'meteor' ||
         evt.effectKind === 'inferno' ||
-        evt.effectKind === 'blizzard';
+        evt.effectKind === 'blizzard' ||
+        evt.effectKind === 'thunderstorm';
       const tex =
         evt.effectKind === 'frost' ||
         evt.effectKind === 'blizzard' ||
-        evt.effectKind === 'tornado'
+        evt.effectKind === 'tornado' ||
+        evt.effectKind === 'chain_lightning' ||
+        evt.effectKind === 'thunderstorm'
           ? this.windRuneTex
           : evt.effectKind === 'oil'
             ? this.oilRuneTex
@@ -974,21 +977,27 @@ export class DungeonScene {
       const size =
         evt.effectKind === 'meteor'
           ? 4.4
-          : evt.effectKind === 'inferno' || evt.effectKind === 'blizzard'
-            ? 3.6
-            : evt.effectKind === 'fireball'
-              ? 1.9
-              : 1.35;
+          : evt.effectKind === 'inferno' ||
+              evt.effectKind === 'blizzard' ||
+              evt.effectKind === 'thunderstorm'
+            ? 3.7
+            : evt.effectKind === 'fireball' || evt.effectKind === 'chain_lightning'
+              ? 2.0
+              : 1.45;
       const palette =
-        evt.effectKind === 'frost' || evt.effectKind === 'blizzard'
-          ? [0x38bdf8, 0xe0f2fe, 0x0284c7]
-          : evt.effectKind === 'tornado'
-            ? [0x2dd4bf, 0xccfbf1, 0x14b8a6]
-            : evt.effectKind === 'oil'
-              ? [0xd4a24c, 0xfde047, 0x78350f]
-              : evt.effectKind === 'meteor'
-                ? [0xff4500, 0xfef08a, 0xf97316]
-                : [0xff6b24, 0xfde047, 0xef4444];
+        evt.effectKind === 'chain_lightning' || evt.effectKind === 'thunderstorm'
+          ? [0xfde047, 0x38bdf8, 0xc084fc]
+          : evt.effectKind === 'siphon'
+            ? [0xf43f5e, 0x34d399, 0xfef08a]
+            : evt.effectKind === 'frost' || evt.effectKind === 'blizzard'
+              ? [0x38bdf8, 0xe0f2fe, 0x0284c7]
+              : evt.effectKind === 'tornado'
+                ? [0x2dd4bf, 0xccfbf1, 0x14b8a6]
+                : evt.effectKind === 'oil'
+                  ? [0xd4a24c, 0xfde047, 0x78350f]
+                  : evt.effectKind === 'meteor'
+                    ? [0xff4500, 0xfef08a, 0xf97316]
+                    : [0xff6b24, 0xfde047, 0xef4444];
 
       this.spawnBurst(world.worldX, 0.95, world.worldZ + 0.14, tex, size);
       this.spawnShockwave(world.worldX, world.worldZ, palette[0], isHeavy ? 3.8 : 1.9, isHeavy ? 0.48 : 0.34);

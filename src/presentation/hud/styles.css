@@ -2007,6 +2007,215 @@ body {
   }
 }
 
+/* Starter Deck Random Draft Modal (compact 5x2 grid for 844x390 landscape) */
+.draft-modal-card {
+  width: min(740px, 95vw);
+  max-height: 94dvh;
+  padding: 10px 14px;
+  gap: 7px;
+}
+
+.draft-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.draft-title-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.draft-title-col h3 {
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.draft-sub {
+  font-size: 10px;
+  color: var(--text-sub);
+}
+
+.draft-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.draft-swap-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid #475569;
+  color: #fde68a;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.draft-reroll-btn {
+  padding: 4px 10px !important;
+  font-size: 11px !important;
+  white-space: nowrap;
+}
+
+.draft-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.draft-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 4px;
+  border-radius: 7px;
+  border: 1.5px solid #3f4b66;
+  background: linear-gradient(180deg, rgba(22, 29, 50, 0.96), rgba(12, 16, 30, 0.98));
+  color: var(--text-main);
+  cursor: pointer;
+  text-align: center;
+  transition: transform 100ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.draft-card:hover:not(:disabled) {
+  border-color: var(--gold);
+  transform: translateY(-2px);
+}
+
+.draft-card.selected {
+  border-color: #facc15;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.52);
+  transform: translateY(-2px);
+}
+
+.draft-card.paired {
+  border-color: rgba(251, 146, 60, 0.72);
+}
+
+.draft-card-cost {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #7dd3fc;
+}
+
+.draft-card .card-icon {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.draft-card strong {
+  font-size: 10.5px;
+  line-height: 1.15;
+  color: #f8fafc;
+}
+
+.draft-card span.draft-card-desc {
+  font-size: 8.5px;
+  line-height: 1.15;
+  color: #cbd5e1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.draft-swap-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: rgba(30, 24, 14, 0.94);
+  border: 1.5px solid #eab308;
+}
+
+.draft-swap-bar.visible {
+  display: flex;
+}
+
+.draft-swap-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fde047;
+  white-space: nowrap;
+}
+
+.draft-swap-choices {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.draft-choice-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1px solid #64748b;
+  background: rgba(15, 23, 42, 0.95);
+  color: #f8fafc;
+  cursor: pointer;
+  text-align: left;
+}
+
+.draft-choice-btn:hover {
+  border-color: #fde047;
+  background: rgba(30, 41, 59, 0.98);
+}
+
+.draft-choice-btn .card-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.draft-choice-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.draft-choice-meta strong {
+  font-size: 10px;
+  color: #fef08a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.draft-choice-meta span {
+  font-size: 8.5px;
+  color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.draft-swap-cancel {
+  padding: 4px 8px !important;
+  font-size: 10px !important;
+}
+
+.draft-footer {
+  margin-top: 2px;
+}
+
+
 
 
 

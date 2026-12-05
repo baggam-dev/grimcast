@@ -55,17 +55,18 @@ describe('Stage D-M1: 4-Slot Equipment & StatCalculator', () => {
     expect(run.gold).toBe(goldBefore - firstEq.price);
     expect(firstEq.purchased).toBe(true);
 
-    // Put another staff in bag to test swap lock
-    run.inventoryEquipmentIds.push('ember_staff');
+    // Put a different staff in bag to test swap lock
+    const swapTarget = run.equipped.staff === 'ember_staff' ? 'zealot_staff' : 'ember_staff';
+    run.inventoryEquipmentIds.push(swapTarget);
 
     // Swapping during active combat (isSafeBetweenRooms = false) MUST fail
-    expect(run.equipItem('ember_staff', false)).toBe(false);
-    expect(run.equipped.staff).not.toBe('ember_staff');
+    expect(run.equipItem(swapTarget, false)).toBe(false);
+    expect(run.equipped.staff).not.toBe(swapTarget);
 
     // Swapping between rooms (isSafeBetweenRooms = true) MUST succeed and preserve old item in bag
     const prevStaff = run.equipped.staff;
-    expect(run.equipItem('ember_staff', true)).toBe(true);
-    expect(run.equipped.staff).toBe('ember_staff');
+    expect(run.equipItem(swapTarget, true)).toBe(true);
+    expect(run.equipped.staff).toBe(swapTarget);
     if (prevStaff) {
       expect(run.inventoryEquipmentIds).toContain(prevStaff);
     }
