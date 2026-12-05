@@ -5,6 +5,7 @@
 export class SoundEffects {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private volume = 0.8;
 
   unlock(): void {
     if (typeof window === 'undefined') return;
@@ -26,9 +27,14 @@ export class SoundEffects {
     this.muted = muted;
   }
 
+  setVolume(volume: number): void {
+    this.volume = Math.max(0, Math.min(1, volume));
+  }
+
   playTone(freq: number, endFreq: number, durationSec: number, type: OscillatorType = 'triangle', gainPeak = 0.08): void {
-    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    if (this.muted || this.volume <= 0 || !this.ctx || this.ctx.state !== 'running') return;
     try {
+      const scaledPeak = Math.max(0.002, gainPeak * this.volume);
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
@@ -37,7 +43,7 @@ export class SoundEffects {
       osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + durationSec);
 
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(gainPeak, now + 0.015);
+      gain.gain.linearRampToValueAtTime(scaledPeak, now + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
 
       osc.connect(gain);

@@ -54,11 +54,17 @@ import {
   type LogicalPos,
 } from '../domain/spatial/BattleProjectionMath.ts';
 import { SaveService } from '../infrastructure/SaveService.ts';
+import {
+  SettingsService,
+  type UserSettings,
+} from '../infrastructure/SettingsService.ts';
 import { SoundEffects } from '../infrastructure/SoundEffects.ts';
 import { TelemetryLogger } from '../infrastructure/TelemetryLogger.ts';
 
 export type OverlayMode =
   | 'none'
+  | 'title'
+  | 'guide'
   | 'continue'
   | 'pause'
   | 'settings'
@@ -101,6 +107,7 @@ export interface BattleHudSnapshot {
   readonly paused: boolean;
   readonly overlay: OverlayMode;
   readonly savedRunPreview: SavedRunPreview | null;
+  readonly userSettings: UserSettings;
   readonly handSlots: readonly (CardInstance | null)[];
   readonly drawCount: number;
   readonly discardCount: number;
@@ -151,13 +158,14 @@ export class BattleController {
   private selection: SelectionState = INITIAL_SELECTION_STATE;
   private isDraggingCard = false;
 
-  private overlay: OverlayMode = 'none';
+  private overlay: OverlayMode = 'title';
   private returnOverlay: OverlayMode = 'none';
   private pendingSave: { data: RunSaveData; recoveredFromBackup: boolean } | null = null;
+  private userSettings: UserSettings;
   private isRunVictory = false;
   private hoverLogical: LogicalPos | null = null;
   private hoverEnemyId: number | null = null;
-  private statusMessage = '카드를 드래그해 드롭하거나 숫자키(1~5)+클릭으로 시전하세요';
+  private statusMessage = 'GRIMCAST — 던전에 입장하거나 저장된 런을 이어서 시작하세요';
   private manaShortageWarning: string | null = null;
   private manaWarningTimerSec = 0;
 
@@ -166,31 +174,44 @@ export class BattleController {
 
   public readonly sound = new SoundEffects();
   private readonly saveService: SaveService;
+  private readonly settingsService: SettingsService;
   private readonly telemetry = new TelemetryLogger();
   private readonly snapshotListeners = new Set<SnapshotListener>();
   private readonly eventListeners = new Set<EventListener>();
 
-  constructor(saveService?: SaveService) {
+  constructor(saveService?: SaveService, settingsService?: SettingsService) {
     this.saveService = saveService ?? new SaveService();
-    this.startBattleForCurrentNode();
+    this.settingsService = settingsService ?? new SettingsService();
+    this.userSettings = this.settingsService.load();
+    this.sound.setVolume(this.userSettings.sfxVolume);
+    this.sound.setMuted(this.userSettings.sfxMuted);
 
+    // Prepare 3D dungeon backdrop, then pause on the Main Title Screen
+    this.startBattleForCurrentNode();
+    this.clock.setPaused(true);
+    this.overlay = 'title';
+    this.refreshPendingSave();
+  }
+
+  private refreshPendingSave(): void {
     const loaded = this.saveService.load();
     if (loaded.status === 'loaded') {
       this.pendingSave = {
         data: loaded.data,
         recoveredFromBackup: loaded.recoveredFromBackup,
       };
-      this.clock.setPaused(true);
-      this.overlay = 'continue';
       this.statusMessage = loaded.recoveredFromBackup
-        ? '백업 저장본(.bak)에서 런을 복구했습니다'
-        : '저장된 런을 발견했습니다 — 이어하기 또는 새 런 시작';
+        ? '백업 저장본(.bak)에서 런을 복구할 수 있습니다'
+        : '저장된 런이 있습니다 — 이어하기 또는 새 런 시작';
     } else if (loaded.status === 'corrupt') {
+      this.pendingSave = null;
       this.saveService.clear();
       this.statusMessage =
         loaded.reason === 'newer_version'
-          ? '상위 버전 저장 데이터 감지 — 새 런으로 시작합니다'
-          : '저장 데이터가 손상되어 새 런으로 시작합니다';
+          ? '상위 버전 저장 데이터 감지 — 새 런으로 시작하세요'
+          : '손상된 저장 데이터를 정리했습니다 — 새 런으로 시작하세요';
+    } else {
+      this.pendingSave = null;
     }
   }
 
@@ -256,6 +277,7 @@ export class BattleController {
       paused: this.clock.isPaused(),
       overlay: this.overlay,
       savedRunPreview,
+      userSettings: { ...this.userSettings },
       handSlots: this.battle.deck.handSlots,
       drawCount: this.battle.deck.drawPile.length,
       discardCount: this.battle.deck.discardPile.length,
@@ -549,7 +571,8 @@ export class BattleController {
       this.overlay === 'pause' ||
       this.overlay === 'settings' ||
       this.overlay === 'codex' ||
-      this.overlay === 'equipment'
+      this.overlay === 'equipment' ||
+      this.overlay === 'guide'
     ) {
       this.resumeBattle();
       return;
@@ -667,7 +690,26 @@ export class BattleController {
 
   // ---- Save & Continue (D-M4) ----
 
+  enterNewRunFromTitle(): void {
+    this.sound.unlock();
+    this.sound.playSelect();
+    this.pendingSave = null;
+    this.saveService.clear();
+    this.startNewRun();
+  }
+
+  returnToTitle(): void {
+    this.clock.setPaused(true);
+    this.selection = INITIAL_SELECTION_STATE;
+    this.isDraggingCard = false;
+    this.returnOverlay = 'none';
+    this.overlay = 'title';
+    this.refreshPendingSave();
+    this.emitSnapshot();
+  }
+
   continueSavedRun(): boolean {
+    this.sound.unlock();
     if (!this.pendingSave) return false;
     const { data, recoveredFromBackup } = this.pendingSave;
     this.pendingSave = null;
@@ -694,6 +736,7 @@ export class BattleController {
     this.isDraggingCard = false;
     this.returnOverlay = 'none';
     this.overlay = data.boundary;
+    this.sound.playSelect();
     this.statusMessage = recoveredFromBackup
       ? '💾 백업(.bak)에서 마지막 방 경계로 복구했습니다'
       : `💾 저장된 런 재개 (${this.run.getCurrentNode().nameKo})`;
@@ -702,9 +745,7 @@ export class BattleController {
   }
 
   discardSavedRunAndStartNew(): void {
-    this.pendingSave = null;
-    this.saveService.clear();
-    this.startNewRun();
+    this.enterNewRunFromTitle();
   }
 
   private persistAtSafeBoundary(boundary: RunSaveBoundary): void {
@@ -851,6 +892,15 @@ export class BattleController {
     this.emitSnapshot();
   }
 
+  openGuideModal(): void {
+    if (this.overlay !== 'guide') {
+      this.returnOverlay = this.overlay;
+    }
+    this.clock.setPaused(true);
+    this.overlay = 'guide';
+    this.emitSnapshot();
+  }
+
   openSettingsModal(): void {
     if (this.overlay !== 'settings') {
       this.returnOverlay = this.overlay;
@@ -860,8 +910,27 @@ export class BattleController {
     this.emitSnapshot();
   }
 
+  updateUserSettings(partial: Partial<UserSettings>): void {
+    this.userSettings = {
+      ...this.userSettings,
+      ...partial,
+      sfxVolume:
+        partial.sfxVolume !== undefined
+          ? Math.max(0, Math.min(1, partial.sfxVolume))
+          : this.userSettings.sfxVolume,
+    };
+    this.sound.setVolume(this.userSettings.sfxVolume);
+    this.sound.setMuted(this.userSettings.sfxMuted);
+    this.settingsService.save(this.userSettings);
+    this.emitSnapshot();
+  }
+
   resumeBattle(): void {
-    if (this.battle.roomStatus !== 'active') {
+    if (this.returnOverlay === 'title') {
+      this.overlay = 'title';
+      this.returnOverlay = 'none';
+      this.clock.setPaused(true);
+    } else if (this.battle.roomStatus !== 'active') {
       if (
         this.returnOverlay === 'shop' ||
         this.returnOverlay === 'reward' ||

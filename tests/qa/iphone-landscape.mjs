@@ -68,6 +68,34 @@ async function main() {
       throw new Error(`Expected 360p pixel buffer height, got ${renderInfo.buffer.height}`);
     }
 
+    // 0) Stage E-M1: Main Title Screen -> Guide -> Settings -> Enter Dungeon (New Run)
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'title',
+      null,
+      { timeout: 5000 },
+    );
+    await page.screenshot({ path: resolve(OUT_DIR, '00-stage-e1-title.png') });
+
+    await page.click('[data-testid="title-guide-btn"]');
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'guide',
+      null,
+      { timeout: 5000 },
+    );
+    await page.click('[data-testid="close-guide-btn"]');
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'title',
+      null,
+      { timeout: 5000 },
+    );
+
+    await page.click('[data-testid="title-start-btn"]');
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'none',
+      null,
+      { timeout: 5000 },
+    );
+
     // 1) Non-adjacent Fusion via Number Keys (1 + 5) + 3D Oil Zone + Mage [◎] telegraph
     await page.evaluate(() => window.__GRIMCAST_DEBUG__.setupFusionDemo());
     await page.waitForTimeout(200);
@@ -217,17 +245,20 @@ async function main() {
       { timeout: 5000 },
     );
 
-    // 3a) D-M4 Reload & Continue Saved Run verification!
+    // 3a) Stage E-M1 / D-M4 Reload -> Title Screen shows Continue Saved Run!
     const preReloadGold = await page.evaluate(() => window.__GRIMCAST_DEBUG__.getSnapshot().gold);
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForFunction(
-      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'continue',
+      () => {
+        const s = window.__GRIMCAST_DEBUG__.getSnapshot();
+        return s.overlay === 'title' && s.savedRunPreview !== null;
+      },
       null,
       { timeout: 10000 },
     );
     await page.waitForTimeout(180);
-    await page.screenshot({ path: resolve(OUT_DIR, '03d-stage-d4-continue.png') });
-    await page.click('[data-testid="continue-run-btn"]');
+    await page.screenshot({ path: resolve(OUT_DIR, '03d-stage-e1-title-continue.png') });
+    await page.click('[data-testid="title-continue-btn"]');
     await page.waitForFunction(
       (expectedGold) => {
         const s = window.__GRIMCAST_DEBUG__.getSnapshot();

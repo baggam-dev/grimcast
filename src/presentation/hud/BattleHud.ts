@@ -81,6 +81,11 @@ export class BattleHud {
   private cancelBtnEl!: HTMLButtonElement;
   private basicBoltBtnEl!: HTMLButtonElement;
 
+  private titleOverlayEl!: HTMLElement;
+  private titleSaveBoxEl!: HTMLElement;
+  private titleContinueBtnEl!: HTMLButtonElement;
+  private titleStartBtnEl!: HTMLButtonElement;
+  private guideOverlayEl!: HTMLElement;
   private continueOverlayEl!: HTMLElement;
   private continueSummaryEl!: HTMLElement;
   private pauseOverlayEl!: HTMLElement;
@@ -242,7 +247,54 @@ export class BattleHud {
         </div>
       </footer>
 
-      <!-- Continue Saved Run Modal (D-M4) -->
+      <!-- Main Title Screen Overlay (E-M1) -->
+      <div class="title-overlay" data-el="title-overlay" data-testid="title-overlay" data-hud-interactive="true">
+        <div class="title-card" data-hud-interactive="true">
+          <div class="title-badge">FIRST-PERSON PIXEL DECKBUILDER</div>
+          <h1 class="title-logo">GRIMCAST</h1>
+          <p class="title-subtitle">도트 고정 1인칭 마법 덱빌딩 로그라이트</p>
+          <div class="title-save-box" data-el="title-save-box" data-testid="title-save-box"></div>
+          <div class="title-actions">
+            <button type="button" class="primary-btn title-continue-btn" data-el="title-continue-btn" data-testid="title-continue-btn" data-hud-interactive="true">▶ 저장된 런 이어하기</button>
+            <button type="button" class="primary-btn title-start-btn" data-el="title-start-btn" data-testid="title-start-btn" data-hud-interactive="true">⚔️ 던전 입장 (새 런)</button>
+          </div>
+          <div class="title-util-row">
+            <button type="button" class="secondary-btn" data-el="title-guide-btn" data-testid="title-guide-btn" data-hud-interactive="true">📖 조작 가이드</button>
+            <button type="button" class="secondary-btn" data-el="title-settings-btn" data-testid="title-settings-btn" data-hud-interactive="true">🔊 사운드 / 설정</button>
+          </div>
+          <div class="title-foot">PC 숫자키 1~5 · 드래그&amp;드롭 · 모바일 2탭 모두 지원</div>
+        </div>
+      </div>
+
+      <!-- Controls Guide Modal (E-M1) -->
+      <div class="modal-backdrop" data-el="guide-overlay" data-testid="guide-overlay" data-hud-interactive="true">
+        <div class="modal-card xwide" data-hud-interactive="true">
+          <h3>📖 Grimcast 조작 &amp; 전투 가이드</h3>
+          <div class="guide-grid">
+            <div class="guide-card">
+              <strong>1. 드래그 &amp; 숫자키(1~5)</strong>
+              <p>카드를 전장으로 드래그해 즉시 시전하거나, 숫자키 <b>1~5</b>(또는 탭)로 선택한 뒤 목표 지점을 클릭하세요.</p>
+            </div>
+            <div class="guide-card">
+              <strong>2. 전방 방어막 영역</strong>
+              <p><b>방어막·반사·집중</b> 카드는 내 바로 앞 푸른 전방 영역에 드롭/클릭하면 실드와 버프가 전개됩니다.</p>
+            </div>
+            <div class="guide-card">
+              <strong>3. 비인접 동일 카드 합성</strong>
+              <p>손패에 같은 <b>화염구 2장</b>이 있으면 연속 선택(또는 숫자키 연속 입력)해 <b>인페르노(비용 4)</b>로 합성합니다.</p>
+            </div>
+            <div class="guide-card">
+              <strong>4. 원소 연계 &amp; 방패병 파훼</strong>
+              <p><b>기름→화염</b>(점화 폭발), <b>기름+불→회오리</b>(화염 폭풍). 정면 <b>방패병</b>은 직격 50% 반감하므로 광역/메테오가 효과적입니다.</p>
+            </div>
+          </div>
+          <div class="modal-actions horizontal">
+            <button type="button" class="primary-btn" data-el="close-guide-btn" data-testid="close-guide-btn" data-hud-interactive="true">확인 (닫기)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Continue Saved Run Modal (D-M4 fallback) -->
       <div class="modal-backdrop" data-el="continue-overlay" data-testid="continue-overlay" data-hud-interactive="true">
         <div class="modal-card" data-hud-interactive="true">
           <h3>💾 저장된 런 이어하기</h3>
@@ -261,16 +313,43 @@ export class BattleHud {
           <p class="modal-sub">전투 시계(30Hz)가 정지되었습니다.</p>
           <div class="modal-actions">
             <button type="button" class="primary-btn" data-el="resume-btn" data-testid="resume-btn" data-hud-interactive="true">계속하기</button>
+            <button type="button" class="secondary-btn" data-el="pause-guide-btn" data-testid="pause-guide-btn" data-hud-interactive="true">📖 조작 가이드</button>
+            <button type="button" class="secondary-btn" data-el="pause-settings-btn" data-hud-interactive="true">🔊 사운드 / 밸런스 설정</button>
             <button type="button" class="secondary-btn" data-el="pause-restart-btn" data-hud-interactive="true">새 런 시작</button>
-            <button type="button" class="secondary-btn" data-el="pause-settings-btn" data-hud-interactive="true">⚙️ 밸런스 설정</button>
+            <button type="button" class="secondary-btn" data-el="pause-title-btn" data-testid="pause-title-btn" data-hud-interactive="true">🏠 타이틀로</button>
           </div>
         </div>
       </div>
 
-      <!-- BalanceConfig Modal -->
+      <!-- Settings Modal (Audio/Accessibility + BalanceConfig) -->
       <div class="modal-backdrop" data-el="settings-overlay" data-testid="settings-overlay" data-hud-interactive="true">
-        <div class="modal-card wide" data-hud-interactive="true">
-          <h3>⚙️ BalanceConfig 실험 토글</h3>
+        <div class="modal-card wide settings-modal-card" data-hud-interactive="true">
+          <h3>⚙️ 사운드 · 접근성 · 밸런스 설정</h3>
+          <div class="settings-section-title">🔊 오디오 &amp; 접근성 (즉시 적용)</div>
+          <div class="setting-row">
+            <span>효과음 음량</span>
+            <div class="seg-group" data-user-setting="sfxVolume">
+              <button type="button" data-val="mute" data-testid="sfx-mute-btn">음소거</button>
+              <button type="button" data-val="0.4">40%</button>
+              <button type="button" data-val="0.8">80%</button>
+              <button type="button" data-val="1">100%</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <span>고대비 시인성</span>
+            <div class="seg-group" data-user-setting="highContrast">
+              <button type="button" data-val="false">OFF</button>
+              <button type="button" data-val="true" data-testid="high-contrast-on-btn">ON</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <span>조작 힌트 표시</span>
+            <div class="seg-group" data-user-setting="showControlHints">
+              <button type="button" data-val="true">ON</button>
+              <button type="button" data-val="false">OFF</button>
+            </div>
+          </div>
+          <div class="settings-section-title">🧪 BalanceConfig 실험 토글 (새 런 적용)</div>
           <div class="setting-row">
             <span>방 시작 실드</span>
             <div class="seg-group" data-group="startShieldMode">
@@ -302,7 +381,7 @@ export class BattleHud {
             </div>
           </div>
           <div class="modal-actions horizontal">
-            <button type="button" class="primary-btn" data-el="apply-settings-btn" data-testid="apply-settings-btn" data-hud-interactive="true">적용 & 새 런</button>
+            <button type="button" class="primary-btn" data-el="apply-settings-btn" data-testid="apply-settings-btn" data-hud-interactive="true">밸런스 적용 &amp; 새 런</button>
             <button type="button" class="secondary-btn" data-el="close-settings-btn" data-testid="close-settings-btn" data-hud-interactive="true">닫기</button>
           </div>
         </div>
@@ -369,8 +448,9 @@ export class BattleHud {
         <div class="modal-card" data-hud-interactive="true">
           <h3 data-el="result-title">✦ 런 클리어! ✦</h3>
           <div class="result-stats" data-el="result-stats"></div>
-          <div class="modal-actions">
+          <div class="modal-actions horizontal">
             <button type="button" class="primary-btn" data-el="result-restart-btn" data-testid="result-restart-btn" data-hud-interactive="true">새 런 시작</button>
+            <button type="button" class="secondary-btn" data-el="result-title-btn" data-testid="result-title-btn" data-hud-interactive="true">🏠 타이틀로</button>
           </div>
         </div>
       </div>
@@ -402,6 +482,11 @@ export class BattleHud {
     this.cancelBtnEl = this.query('[data-el="cancel-btn"]') as HTMLButtonElement;
     this.basicBoltBtnEl = this.query('[data-el="basic-bolt-btn"]') as HTMLButtonElement;
 
+    this.titleOverlayEl = this.query('[data-el="title-overlay"]');
+    this.titleSaveBoxEl = this.query('[data-el="title-save-box"]');
+    this.titleContinueBtnEl = this.query('[data-el="title-continue-btn"]') as HTMLButtonElement;
+    this.titleStartBtnEl = this.query('[data-el="title-start-btn"]') as HTMLButtonElement;
+    this.guideOverlayEl = this.query('[data-el="guide-overlay"]');
     this.continueOverlayEl = this.query('[data-el="continue-overlay"]');
     this.continueSummaryEl = this.query('[data-el="continue-summary"]');
     this.pauseOverlayEl = this.query('[data-el="pause-overlay"]');
@@ -427,6 +512,29 @@ export class BattleHud {
           this.controller.recordUiBlockedClick('hud-bottom-empty');
         }
       });
+    });
+
+    this.titleContinueBtnEl.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.continueSavedRun();
+    });
+    this.titleStartBtnEl.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.enterNewRunFromTitle();
+    });
+    this.query('[data-el="title-guide-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openGuideModal();
+    });
+    this.query('[data-el="title-settings-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.draftConfig = { ...this.controller.getSnapshot().config };
+      this.syncSettingsButtons();
+      this.controller.openSettingsModal();
+    });
+    this.query('[data-el="close-guide-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.resumeBattle();
     });
 
     this.query('[data-el="continue-run-btn"]').addEventListener('pointerdown', (e) => {
@@ -491,6 +599,10 @@ export class BattleHud {
       e.stopPropagation();
       this.controller.resumeBattle();
     });
+    this.query('[data-el="pause-guide-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openGuideModal();
+    });
     this.query('[data-el="pause-restart-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       this.controller.startNewRun();
@@ -501,12 +613,33 @@ export class BattleHud {
       this.syncSettingsButtons();
       this.controller.openSettingsModal();
     });
+    this.query('[data-el="pause-title-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.returnToTitle();
+    });
 
     this.settingsOverlayEl.querySelectorAll<HTMLButtonElement>('.seg-group button').forEach((btn) => {
       btn.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
-        const group = btn.parentElement?.dataset.group;
+        const userSetting = btn.parentElement?.dataset.userSetting;
         const val = btn.dataset.val;
+        if (userSetting && val) {
+          if (userSetting === 'sfxVolume') {
+            if (val === 'mute') {
+              this.controller.updateUserSettings({ sfxMuted: true });
+            } else {
+              this.controller.updateUserSettings({ sfxMuted: false, sfxVolume: Number(val) });
+            }
+          } else if (userSetting === 'highContrast') {
+            this.controller.updateUserSettings({ highContrast: val === 'true' });
+          } else if (userSetting === 'showControlHints') {
+            this.controller.updateUserSettings({ showControlHints: val === 'true' });
+          }
+          this.syncSettingsButtons();
+          return;
+        }
+
+        const group = btn.parentElement?.dataset.group;
         if (!group || !val) return;
         if (group === 'startShieldMode') {
           this.draftConfig = { ...this.draftConfig, startShieldMode: val as StartShieldMode };
@@ -546,6 +679,10 @@ export class BattleHud {
       e.stopPropagation();
       this.controller.startNewRun();
     });
+    this.query('[data-el="result-title-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.returnToTitle();
+    });
 
     for (let i = 0; i < 10; i++) {
       const pip = document.createElement('div');
@@ -560,7 +697,32 @@ export class BattleHud {
   }
 
   private syncSettingsButtons(): void {
+    const userSettings = this.controller.getSnapshot().userSettings;
     this.settingsOverlayEl.querySelectorAll<HTMLElement>('.seg-group').forEach((grp) => {
+      const userKey = grp.dataset.userSetting;
+      if (userKey) {
+        let current = '';
+        if (userKey === 'sfxVolume') {
+          if (userSettings.sfxMuted) {
+            current = 'mute';
+          } else if (userSettings.sfxVolume <= 0.5) {
+            current = '0.4';
+          } else if (userSettings.sfxVolume <= 0.9) {
+            current = '0.8';
+          } else {
+            current = '1';
+          }
+        } else if (userKey === 'highContrast') {
+          current = String(userSettings.highContrast);
+        } else if (userKey === 'showControlHints') {
+          current = String(userSettings.showControlHints);
+        }
+        grp.querySelectorAll<HTMLButtonElement>('button').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.val === current);
+        });
+        return;
+      }
+
       const key = grp.dataset.group as keyof BalanceConfig | undefined;
       if (!key) return;
       const current = String(this.draftConfig[key]);
@@ -714,7 +876,16 @@ export class BattleHud {
         : `내 바로 앞 파란 영역에 드롭/클릭해 [${snap.selection.definition.nameKo}] 시전`;
     }
 
+    this.root.classList.toggle('is-title-mode', snap.overlay === 'title');
+    this.root.classList.toggle('high-contrast', snap.userSettings.highContrast);
+    this.promptEl.classList.toggle(
+      'hints-hidden',
+      !snap.userSettings.showControlHints && snap.selection.kind === 'idle',
+    );
+
     // Overlays visibility
+    this.titleOverlayEl.classList.toggle('visible', snap.overlay === 'title');
+    this.guideOverlayEl.classList.toggle('visible', snap.overlay === 'guide');
     this.continueOverlayEl.classList.toggle('visible', snap.overlay === 'continue');
     this.pauseOverlayEl.classList.toggle('visible', snap.overlay === 'pause');
     this.settingsOverlayEl.classList.toggle('visible', snap.overlay === 'settings');
@@ -724,6 +895,29 @@ export class BattleHud {
     this.codexOverlayEl.classList.toggle('visible', snap.overlay === 'codex');
     this.equipOverlayEl.classList.toggle('visible', snap.overlay === 'equipment');
     this.resultOverlayEl.classList.toggle('visible', snap.overlay === 'result');
+
+    if (snap.overlay === 'title') {
+      const p = snap.savedRunPreview;
+      this.titleContinueBtnEl.classList.toggle('visible', p !== null);
+      this.titleSaveBoxEl.classList.toggle('visible', p !== null);
+      this.titleStartBtnEl.textContent = p !== null ? '⚔️ 새 런 시작' : '⚔️ 던전 입장';
+      if (p) {
+        const boundaryLabel =
+          p.boundary === 'shop'
+            ? '상점'
+            : p.boundary === 'reward'
+              ? '전투 보상'
+              : '경로 선택';
+        this.titleSaveBoxEl.innerHTML = `
+          <span class="title-save-label">💾 자동 저장됨 · ${p.roomNameKo} (${boundaryLabel})</span>
+          <span class="title-save-meta">HP ${p.hp}/${p.maxHp} · ${p.gold}G · 덱 ${p.deckSize}장 · ${p.roomsCleared}방 돌파${p.recoveredFromBackup ? ' · 백업 복구' : ''}</span>
+        `;
+      }
+    }
+
+    if (snap.overlay === 'settings') {
+      this.syncSettingsButtons();
+    }
 
     if (snap.overlay === 'continue' && snap.savedRunPreview) {
       const p = snap.savedRunPreview;

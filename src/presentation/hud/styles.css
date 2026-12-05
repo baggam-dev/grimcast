@@ -1211,4 +1211,218 @@ body {
   white-space: nowrap;
 }
 
+/* Stage E-M1: Main Title Screen, Controls Guide, Settings & Accessibility */
+#hud-root.is-title-mode .hud-top,
+#hud-root.is-title-mode .hud-mid,
+#hud-root.is-title-mode .hud-bottom {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.prompt-strip.hints-hidden {
+  opacity: 0;
+}
+
+.title-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  pointer-events: auto;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(9, 13, 26, 0.42) 0%,
+    rgba(6, 9, 18, 0.82) 100%
+  );
+}
+
+.title-overlay.visible {
+  display: flex;
+}
+
+.title-card {
+  width: min(420px, 92vw);
+  max-height: 92dvh;
+  overflow-y: auto;
+  padding: 18px 22px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--gold);
+  background: linear-gradient(180deg, rgba(16, 22, 42, 0.92) 0%, rgba(10, 14, 28, 0.95) 100%);
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.82),
+    0 0 28px rgba(230, 191, 106, 0.18);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.title-badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #7dd3fc;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  background: rgba(14, 116, 144, 0.22);
+}
+
+.title-logo {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  line-height: 1.05;
+  color: #fef08a;
+  text-shadow:
+    0 2px 0 #78350f,
+    0 0 22px rgba(251, 191, 36, 0.55);
+}
+
+.title-subtitle {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-sub);
+}
+
+.title-save-box {
+  display: none;
+  width: 100%;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(14, 34, 62, 0.72);
+  text-align: left;
+}
+
+.title-save-box.visible {
+  display: flex;
+}
+
+.title-save-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #bae6fd;
+}
+
+.title-save-meta {
+  font-size: 10px;
+  color: #cbd5e1;
+}
+
+.title-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.title-continue-btn {
+  display: none;
+  border-color: #38bdf8;
+  background: linear-gradient(180deg, #0284c7, #0369a1);
+}
+
+.title-continue-btn.visible {
+  display: block;
+}
+
+.title-util-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.title-foot {
+  font-size: 9.5px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+.guide-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.guide-card {
+  padding: 9px 10px;
+  border-radius: 7px;
+  border: 1px solid #3c4a6b;
+  background: #151d33;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.guide-card strong {
+  font-size: 11px;
+  color: var(--gold);
+}
+
+.guide-card p {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--text-sub);
+}
+
+.guide-card b {
+  color: var(--text-main);
+}
+
+.settings-modal-card {
+  max-height: 92dvh;
+  overflow-y: auto;
+  gap: 7px;
+}
+
+.settings-section-title {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #93c5fd;
+  border-bottom: 1px solid rgba(147, 197, 253, 0.25);
+  padding-bottom: 3px;
+  margin-top: 2px;
+}
+
+/* High-Contrast Accessibility Mode */
+#hud-root.high-contrast .vitals-stack,
+#hud-root.high-contrast .room-banner,
+#hud-root.high-contrast .mana-strip,
+#hud-root.high-contrast .side-pile,
+#hud-root.high-contrast .modal-card,
+#hud-root.high-contrast .title-card {
+  border-width: 2px;
+  border-color: #fde047;
+  background: #080c17;
+}
+
+#hud-root.high-contrast .prompt-strip {
+  background: #080c17;
+  border: 2px solid #fde047;
+  color: #ffffff;
+}
+
+#hud-root.high-contrast .spell-card {
+  border-width: 2.5px;
+  background: #0d1324;
+}
+
+#hud-root.high-contrast .spell-card.selected {
+  border-color: #ffffff;
+  box-shadow: 0 0 18px rgba(255, 255, 255, 0.85);
+}
+
 
