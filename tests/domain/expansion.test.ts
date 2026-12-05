@@ -196,4 +196,69 @@ describe('Dungeon Expansion (7-tier map, Goblin, Heal card, Room Modifiers)', ()
     battle.stepTick();
     expect(skel.hp).toBe(hpBeforeBolt - 4);
   });
+
+  it('emits guarded: true on direct projectile hit against frontGuard shieldbearer', () => {
+    const battle = new BattleState({
+      seed: 707,
+      deckDefinitionIds: ['fireball', 'frost', 'oil', 'shield_charge', 'heal'],
+      waves: [
+        {
+          waveNumber: 1,
+          enemies: [
+            { nameKo: '해골 방패병', archetype: 'shieldbearer', x: 0.0, d: 0.55, maxHp: 60, attackDamage: 12, moveSpeedPerSec: 0, windupSec: 3.0 },
+          ],
+        },
+      ],
+    });
+    battle.mana = 6;
+    const shieldbearer = battle.enemies[0];
+    const fb = battle.deck.handSlots.find((c) => c?.definitionId === 'fireball');
+    expect(fb).toBeDefined();
+
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: {
+        selectedInstanceIds: [fb!.instanceId],
+        target: { kind: 'enemy', enemyId: shieldbearer.id },
+      },
+    });
+    let sawGuardedHit = false;
+    for (let i = 0; i < 10; i++) {
+      const evts = battle.stepTick();
+      if (evts.some((e) => e.kind === 'effect_hit' && e.guarded === true && e.damage === 9)) {
+        sawGuardedHit = true;
+      }
+    }
+    expect(sawGuardedHit).toBe(true);
+    expect(shieldbearer.hp).toBe(51);
+  });
+
+  it('transitions boss to Phase 2 at <= 50% HP, accelerating windup and emitting boss_phase_changed', () => {
+    const battle = new BattleState({
+      seed: 808,
+      deckDefinitionIds: ['meteor', 'fireball', 'frost', 'oil', 'shield_charge'],
+      waves: [
+        {
+          waveNumber: 1,
+          enemies: [
+            { nameKo: '심연의 리치 군주', archetype: 'boss', x: 0.0, d: 0.8, maxHp: 100, attackDamage: 16, moveSpeedPerSec: 0, windupSec: 3.0 },
+          ],
+        },
+      ],
+    });
+    const boss = battle.enemies[0];
+    const initialWindup = boss.windupDurationTicks;
+    expect(boss.bossPhase).toBe(1);
+
+    // Drop boss HP to 50% and step a tick
+    boss.hp = 50;
+    const evts = battle.stepTick();
+    expect(evts.some((e) => e.kind === 'boss_phase_changed' && e.phase === 2)).toBe(true);
+    expect(boss.bossPhase).toBe(2);
+    expect(boss.windupDurationTicks).toBeLessThan(initialWindup);
+
+    // Phase 2 transition is idempotent (does not fire again)
+    const nextEvts = battle.stepTick();
+    expect(nextEvts.some((e) => e.kind === 'boss_phase_changed')).toBe(false);
+  });
 });

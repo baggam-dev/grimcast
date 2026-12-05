@@ -1031,6 +1031,22 @@ export class DungeonScene {
       this.spawnSparkBurst(world.worldX, 1.0, world.worldZ, [0xfca5a5, 0xfef08a, 0xf97316], 20, 3.8, 0.5, 6.0);
       this.trauma = Math.min(1.0, this.trauma + 0.32);
       this.hitstopSec = Math.max(this.hitstopSec, 0.03);
+    } else if (evt.kind === 'boss_phase_changed') {
+      const world = logicalToWorld(evt.pos, this.projection.config);
+      this.spawnShockwave(world.worldX, world.worldZ, 0xf43f5e, 4.2, 0.56);
+      this.spawnFlashLight(world.worldX, 1.5, world.worldZ + 0.5, 0xf43f5e, 14, 0.52);
+      this.spawnSparkBurst(
+        world.worldX,
+        1.25,
+        world.worldZ,
+        [0xf43f5e, 0xa855f7, 0xfde047],
+        36,
+        5.4,
+        0.65,
+        5.2,
+      );
+      this.trauma = Math.min(1.0, this.trauma + 0.65);
+      this.hitstopSec = Math.max(this.hitstopSec, 0.05);
     } else if (evt.kind === 'enemy_struck_player') {
       this.trauma = Math.min(1.0, this.trauma + (evt.hpLost > 0 ? 0.58 : 0.32));
     }

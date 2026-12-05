@@ -120,6 +120,13 @@ export interface BattleHudSnapshot {
   readonly focusBuffSec: number;
   readonly basicBoltEnabled: boolean;
   readonly basicBoltCooldownSec: number;
+  readonly parryCooldownSec: number;
+  readonly bossStatus: {
+    readonly nameKo: string;
+    readonly hp: number;
+    readonly maxHp: number;
+    readonly phase: 1 | 2;
+  } | null;
   readonly catalog: Readonly<Record<string, CardDefinition>>;
   readonly selection: SelectionState;
   readonly isDraggingCard: boolean;
@@ -272,6 +279,8 @@ export class BattleController {
       nodeModifiers[rn.id] = this.run.getModifierForNode(rn.id);
     }
 
+    const bossEntity = this.battle.enemies.find((e) => e.archetype === 'boss' && e.alive) ?? null;
+
     return {
       hp: this.battle.vitals.hp,
       maxHp: this.battle.vitals.maxHp,
@@ -302,6 +311,15 @@ export class BattleController {
       focusBuffSec: this.battle.focusBuffTicks / TICK_RATE,
       basicBoltEnabled: this.config.basicBoltEnabled,
       basicBoltCooldownSec: this.battle.basicBoltCooldownTicks / TICK_RATE,
+      parryCooldownSec: this.battle.parryCooldownTicks / TICK_RATE,
+      bossStatus: bossEntity
+        ? {
+            nameKo: bossEntity.nameKo,
+            hp: bossEntity.hp,
+            maxHp: bossEntity.maxHp,
+            phase: bossEntity.bossPhase,
+          }
+        : null,
       catalog: this.battle.catalog,
       selection: this.selection,
       isDraggingCard: this.isDraggingCard,
@@ -352,6 +370,7 @@ export class BattleController {
     const prevDiscardTenth = Math.ceil((this.battle.discardCooldownTicks / TICK_RATE) * 10);
     const prevReflectTenth = Math.ceil((this.battle.reflectWindowTicks / TICK_RATE) * 10);
     const prevFocusTenth = Math.ceil((this.battle.focusBuffTicks / TICK_RATE) * 10);
+    const prevParryTenth = Math.ceil((this.battle.parryCooldownTicks / TICK_RATE) * 10);
 
     const { steps } = this.clock.advance(dtSec, () => {
       const events = this.battle.stepTick();
@@ -366,7 +385,8 @@ export class BattleController {
       (Math.floor(this.battle.mana * 10) !== prevManaTenth ||
         Math.ceil((this.battle.discardCooldownTicks / TICK_RATE) * 10) !== prevDiscardTenth ||
         Math.ceil((this.battle.reflectWindowTicks / TICK_RATE) * 10) !== prevReflectTenth ||
-        Math.ceil((this.battle.focusBuffTicks / TICK_RATE) * 10) !== prevFocusTenth)
+        Math.ceil((this.battle.focusBuffTicks / TICK_RATE) * 10) !== prevFocusTenth ||
+        Math.ceil((this.battle.parryCooldownTicks / TICK_RATE) * 10) !== prevParryTenth)
     ) {
       dirty = true;
     }
@@ -1116,6 +1136,10 @@ export class BattleController {
       case 'counter_parry':
         this.sound.playReflect();
         this.statusMessage = `⚡ 저스트 패링 성공! 공격 차단 · 피해 ${evt.damage} · 실드 +${evt.shieldRestored}`;
+        break;
+      case 'boss_phase_changed':
+        this.sound.playInferno();
+        this.statusMessage = `🔥 ${evt.bossNameKo} 2페이즈 각성! 공격·소환 가속!`;
         break;
       case 'enemy_died':
         this.sound.playEnemyDie();

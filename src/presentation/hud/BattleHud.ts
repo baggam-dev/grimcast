@@ -80,6 +80,11 @@ export class BattleHud {
   private goldNumEl!: HTMLElement;
   private equipStripEl!: HTMLButtonElement;
   private roomBannerEl!: HTMLElement;
+  private bossHpBarEl!: HTMLElement;
+  private bossNameEl!: HTMLElement;
+  private bossPhaseTagEl!: HTMLElement;
+  private bossHpFillEl!: HTMLElement;
+  private bossHpNumEl!: HTMLElement;
   private promptEl!: HTMLElement;
   private reflectBannerEl!: HTMLElement;
   private selfCastZoneEl!: HTMLElement;
@@ -88,6 +93,7 @@ export class BattleHud {
   private manaLabelEl!: HTMLElement;
   private manaPipsEl!: HTMLElement;
   private manaRegenEl!: HTMLElement;
+  private parryBadgeEl!: HTMLElement;
   private manaWarnEl!: HTMLElement;
   private drawCountEl!: HTMLElement;
   private discardCountEl!: HTMLElement;
@@ -191,6 +197,16 @@ export class BattleHud {
 
         <div class="top-center-stack">
           <div class="room-banner" data-el="room-banner" data-hud-interactive="true"></div>
+          <div class="boss-hp-bar" data-el="boss-hp-bar" data-testid="boss-hp-bar">
+            <div class="boss-hp-meta">
+              <span class="boss-hp-name" data-el="boss-name"></span>
+              <span class="boss-phase-tag" data-el="boss-phase-tag">PHASE 1</span>
+            </div>
+            <div class="boss-hp-track">
+              <div class="boss-hp-fill" data-el="boss-hp-fill"></div>
+              <span class="boss-hp-num" data-el="boss-hp-num"></span>
+            </div>
+          </div>
           <div class="prompt-strip" data-el="prompt" data-testid="prompt-strip"></div>
           <div class="reflect-banner" data-el="reflect-banner">🛡 반사 장막 활성</div>
         </div>
@@ -225,6 +241,7 @@ export class BattleHud {
             <div class="mana-pips" data-el="mana-pips"></div>
             <span class="mana-regen" data-el="mana-regen"></span>
           </div>
+          <span class="parry-badge ready" data-el="parry-badge" data-testid="parry-badge">⚡ 패링 준비</span>
           <span class="mana-warn" data-el="mana-warn"></span>
         </div>
 
@@ -560,6 +577,11 @@ export class BattleHud {
     this.goldNumEl = this.query('[data-el="gold-num"]');
     this.equipStripEl = this.query('[data-el="equip-strip"]') as HTMLButtonElement;
     this.roomBannerEl = this.query('[data-el="room-banner"]');
+    this.bossHpBarEl = this.query('[data-el="boss-hp-bar"]');
+    this.bossNameEl = this.query('[data-el="boss-name"]');
+    this.bossPhaseTagEl = this.query('[data-el="boss-phase-tag"]');
+    this.bossHpFillEl = this.query('[data-el="boss-hp-fill"]');
+    this.bossHpNumEl = this.query('[data-el="boss-hp-num"]');
     this.promptEl = this.query('[data-el="prompt"]');
     this.reflectBannerEl = this.query('[data-el="reflect-banner"]');
     this.selfCastZoneEl = this.query('[data-el="self-cast-zone"]');
@@ -568,6 +590,7 @@ export class BattleHud {
     this.manaLabelEl = this.query('[data-el="mana-label"]');
     this.manaPipsEl = this.query('[data-el="mana-pips"]');
     this.manaRegenEl = this.query('[data-el="mana-regen"]');
+    this.parryBadgeEl = this.query('[data-el="parry-badge"]');
     this.manaWarnEl = this.query('[data-el="mana-warn"]');
     this.drawCountEl = this.query('[data-el="draw-count"]');
     this.discardCountEl = this.query('[data-el="discard-count"]');
@@ -852,12 +875,19 @@ export class BattleHud {
     } else if (evt.kind === 'effect_hit') {
       if (evt.damage > 0 && evt.pos) {
         const pt = this.projectLogical(evt.pos);
-        const isHeavy = evt.effectKind === 'inferno' || evt.effectKind === 'meteor';
-        const isFrost = evt.effectKind === 'frost';
-        const cls = isHeavy ? 'heavy' : isFrost ? 'frost' : 'dmg';
-        const prefix = isHeavy ? '🔥 ' : isFrost ? '❄️ ' : '';
-        const suffix = evt.splashHits > 1 ? ` ×${evt.splashHits}` : '';
-        this.spawnFloatingText(`${prefix}-${evt.damage}${suffix}`, pt.x, pt.y - 12, cls);
+        if (evt.guarded) {
+          this.spawnFloatingText(`🛡 방패 반감! -${evt.damage}`, pt.x, pt.y - 16, 'shield');
+        } else {
+          const isHeavy =
+            evt.effectKind === 'inferno' ||
+            evt.effectKind === 'blizzard' ||
+            evt.effectKind === 'meteor';
+          const isFrost = evt.effectKind === 'frost' || evt.effectKind === 'blizzard';
+          const cls = isHeavy ? 'heavy' : isFrost ? 'frost' : 'dmg';
+          const prefix = isHeavy ? (isFrost ? '❄️ ' : '🔥 ') : isFrost ? '❄️ ' : '';
+          const suffix = evt.splashHits > 1 ? ` ×${evt.splashHits}` : '';
+          this.spawnFloatingText(`${prefix}-${evt.damage}${suffix}`, pt.x, pt.y - 12, cls);
+        }
       } else if (evt.shieldRestored > 0) {
         this.spawnFloatingText(
           `+${evt.shieldRestored} 실드`,
@@ -873,6 +903,8 @@ export class BattleHud {
           'heal',
         );
       }
+    } else if (evt.kind === 'boss_phase_changed') {
+      this.triggerRoomTransition(`🔥 ${evt.bossNameKo} · 2페이즈 각성!`, true);
     } else if (evt.kind === 'combo_triggered') {
       const pt = evt.pos
         ? this.projectLogical(evt.pos)
@@ -1011,6 +1043,19 @@ export class BattleHud {
       : snap.isEliteRoom
         ? `🔥 정예 · ${snap.roomNameKo}${modLabel} · WAVE ${snap.waveNumber}/${snap.totalWaves}`
         : `${snap.roomNameKo}${modLabel} · WAVE ${snap.waveNumber}/${snap.totalWaves}`;
+
+    const showBossBar = snap.bossStatus !== null && snap.overlay !== 'title';
+    this.bossHpBarEl.classList.toggle('visible', showBossBar);
+    if (showBossBar && snap.bossStatus) {
+      const pct = Math.max(0, Math.min(100, (snap.bossStatus.hp / snap.bossStatus.maxHp) * 100));
+      this.bossHpBarEl.classList.toggle('phase-2', snap.bossStatus.phase === 2);
+      this.bossNameEl.textContent = `👑 ${snap.bossStatus.nameKo}`;
+      this.bossPhaseTagEl.textContent =
+        snap.bossStatus.phase === 2 ? '🔥 PHASE 2' : 'PHASE 1';
+      this.bossHpFillEl.style.width = `${pct}%`;
+      this.bossHpNumEl.textContent = `${snap.bossStatus.hp} / ${snap.bossStatus.maxHp}`;
+    }
+
     this.promptEl.textContent = snap.statusMessage;
 
     const showBuffBanner = snap.reflectWindowSec > 0 || snap.focusBuffSec > 0;
@@ -1029,6 +1074,11 @@ export class BattleHud {
     const wholeMana = Math.floor(snap.mana);
     this.manaLabelEl.textContent = `마나 ${wholeMana}/${snap.maxMana}`;
     this.manaRegenEl.textContent = `+${snap.manaRegenPerSec.toFixed(2)}/s`;
+    const parryReady = snap.parryCooldownSec <= 0;
+    this.parryBadgeEl.classList.toggle('ready', parryReady);
+    this.parryBadgeEl.textContent = parryReady
+      ? '⚡ 패링 준비'
+      : `⚡ 패링 ${snap.parryCooldownSec.toFixed(1)}s`;
     this.manaWarnEl.textContent = snap.manaShortageWarning ?? '';
     this.manaWarnEl.classList.toggle('visible', snap.manaShortageWarning !== null);
 

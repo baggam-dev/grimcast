@@ -127,6 +127,7 @@ export type BattleEvent =
       readonly splashHits: number;
       readonly shieldRestored: number;
       readonly hpRestored?: number;
+      readonly guarded?: boolean;
     }
   | {
       readonly kind: 'combo_triggered';
@@ -158,6 +159,13 @@ export type BattleEvent =
       readonly pos: LogicalPos;
       readonly damage: number;
       readonly shieldRestored: number;
+    }
+  | {
+      readonly kind: 'boss_phase_changed';
+      readonly tick: number;
+      readonly bossNameKo: string;
+      readonly phase: 2;
+      readonly pos: LogicalPos;
     }
   | {
       readonly kind: 'enemy_died';
@@ -358,6 +366,7 @@ export class BattleState {
     // 3. Resolve scheduled player effects + field zones (BEFORE enemy strikes!)
     this.resolveScheduledEffects();
     this.advanceFieldZones();
+    this.checkBossPhaseTransition();
 
     // 4. Advance enemy AI & projectiles
     if (this.roomStatus === 'active') {
@@ -365,6 +374,7 @@ export class BattleState {
     }
     if (this.roomStatus === 'active') {
       this.advanceEnemyProjectiles();
+      this.checkBossPhaseTransition();
     }
 
     // 5. Refill empty hand slots
@@ -940,6 +950,7 @@ export class BattleState {
 
         let totalDamage = 0;
         let splashHits = 0;
+        let guarded = false;
 
         if (effect.kind === 'fireball') {
           const radius = Math.max(0.16, 0.24 + radiusBonus);
@@ -947,6 +958,7 @@ export class BattleState {
             const res = applyDamageToEnemy(primary, Math.max(1, 18 + sp), {
               isDirectProjectile: true,
             });
+            guarded = res.guarded;
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             if (res.killed) this.onEnemyKilled(primary);
@@ -971,6 +983,7 @@ export class BattleState {
             const res = applyDamageToEnemy(primary, Math.max(1, 10 + sp), {
               isDirectProjectile: true,
             });
+            guarded = res.guarded;
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             if (res.killed) {
@@ -984,6 +997,7 @@ export class BattleState {
             const res = applyDamageToEnemy(primary, BASIC_BOLT_DAMAGE, {
               isDirectProjectile: true,
             });
+            guarded = res.guarded;
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             if (res.killed) this.onEnemyKilled(primary);
@@ -999,12 +1013,14 @@ export class BattleState {
           damage: totalDamage,
           splashHits,
           shieldRestored: 0,
+          guarded,
         });
       } else if (effect.target.kind === 'ground' && effect.fallbackPos) {
         const impactPos = effect.fallbackPos;
         let totalDamage = 0;
         let hitCount = 0;
         let primaryEnemyId: number | null = null;
+        let guarded = false;
 
         if (effect.kind === 'fireball') {
           const radius = Math.max(0.16, 0.24 + radiusBonus);
@@ -1026,6 +1042,7 @@ export class BattleState {
             const res = applyDamageToEnemy(primary, Math.max(1, 18 + sp), {
               isDirectProjectile: true,
             });
+            guarded = res.guarded;
             totalDamage += res.dealt;
             this.totalDamageDealt += res.dealt;
             if (res.killed) this.onEnemyKilled(primary);
@@ -1050,6 +1067,7 @@ export class BattleState {
               const res = applyDamageToEnemy(enemy, Math.max(1, 10 + sp), {
                 isDirectProjectile: true,
               });
+              if (res.guarded) guarded = true;
               totalDamage += res.dealt;
               this.totalDamageDealt += res.dealt;
               hitCount += 1;
@@ -1071,6 +1089,25 @@ export class BattleState {
           damage: totalDamage,
           splashHits: hitCount,
           shieldRestored: 0,
+          guarded,
+        });
+      }
+    }
+  }
+
+  private checkBossPhaseTransition(): void {
+    for (const enemy of this.enemies) {
+      if (!enemy.alive || enemy.archetype !== 'boss' || enemy.bossPhase !== 1) continue;
+      if (enemy.hp <= enemy.maxHp * 0.5) {
+        enemy.bossPhase = 2;
+        enemy.windupDurationTicks = Math.max(30, Math.round(enemy.windupDurationTicks * 0.78));
+        enemy.summonTimerTicks = Math.min(enemy.summonTimerTicks, Math.round(3.5 * TICK_RATE));
+        this.tickEvents.push({
+          kind: 'boss_phase_changed',
+          tick: this.currentTick,
+          bossNameKo: enemy.nameKo,
+          phase: 2,
+          pos: { x: enemy.x, d: enemy.d },
         });
       }
     }

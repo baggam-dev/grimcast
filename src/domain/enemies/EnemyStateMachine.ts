@@ -55,7 +55,7 @@ export interface EnemyEntity extends PickableEnemy {
   readonly preferredRangeD: number;
   readonly moveSpeedPerTick: number;
   readonly attackDamage: number;
-  readonly windupDurationTicks: number;
+  windupDurationTicks: number;
   readonly recoverDurationTicks: number;
   windupProgressTicks: number;
   recoverRemainingTicks: number;
@@ -65,6 +65,7 @@ export interface EnemyEntity extends PickableEnemy {
   controlResistTicks: number;
   beingPulled: boolean;
   summonTimerTicks: number;
+  bossPhase: 1 | 2;
 }
 
 export interface WaveEnemySpawnSpec {
@@ -359,6 +360,7 @@ export function createEnemyFromSpec(id: number, spec: WaveEnemySpawnSpec): Enemy
     controlResistTicks: 0,
     beingPulled: false,
     summonTimerTicks: archetype === 'boss' ? Math.round(7.5 * TICK_RATE) : 0,
+    bossPhase: 1,
   };
 }
 
