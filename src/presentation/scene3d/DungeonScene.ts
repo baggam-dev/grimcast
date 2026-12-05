@@ -597,12 +597,15 @@ export class DungeonScene {
         );
         visual.telegraphFillMesh.scale.x = progress;
         visual.telegraphFillMesh.position.x = -(1 - progress) * 0.42;
-        if (enemy.archetype === 'skeleton') {
-          visual.telegraphFillMat.color.setHex(progress > 0.72 ? 0xef4444 : 0xfbbf24);
+        const inParryWindow = progress >= 0.6;
+        if (inParryWindow) {
+          visual.telegraphFillMat.color.setHex(0xfde047);
+        } else if (enemy.archetype === 'skeleton' || enemy.archetype === 'goblin' || enemy.archetype === 'shieldbearer') {
+          visual.telegraphFillMat.color.setHex(0xf97316);
         } else {
-          visual.telegraphFillMat.color.setHex(progress > 0.72 ? 0xc084fc : 0x38bdf8);
+          visual.telegraphFillMat.color.setHex(0x38bdf8);
         }
-        const iconPulse = 1 + Math.sin(this.elapsedSec * 14) * 0.12;
+        const iconPulse = (inParryWindow ? 1.24 : 1.0) + Math.sin(this.elapsedSec * (inParryWindow ? 22 : 14)) * 0.14;
         visual.telegraphIconMesh.scale.set(iconPulse, iconPulse, 1);
       }
     }
@@ -672,7 +675,7 @@ export class DungeonScene {
       let entry = this.enemyProjVisuals.get(p.id);
       if (!entry) {
         const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-        const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), mat);
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), mat);
         this.scene.add(mesh);
         entry = { mesh, mat };
         this.enemyProjVisuals.set(p.id, entry);
@@ -1009,6 +1012,19 @@ export class DungeonScene {
       }
       this.trauma = Math.min(1.0, this.trauma + 0.35);
       this.hitstopSec = Math.max(this.hitstopSec, 0.035);
+    } else if (evt.kind === 'counter_parry') {
+      const world = logicalToWorld(evt.pos, this.projection.config);
+      this.spawnShockwave(world.worldX, world.worldZ, 0xfde047, 2.8, 0.4);
+      this.spawnFlashLight(world.worldX, 1.3, world.worldZ + 0.3, 0xfde047, 11, 0.32);
+      this.spawnSparkBurst(world.worldX, 1.1, world.worldZ, [0xfde047, 0x38bdf8, 0xffffff], 24, 4.4, 0.48, 5.0);
+      this.enemyHitFlash.set(evt.enemyId, 0.16);
+      this.trauma = Math.min(1.0, this.trauma + 0.36);
+      this.hitstopSec = Math.max(this.hitstopSec, 0.045);
+    } else if (evt.kind === 'projectile_reflected' && evt.pos) {
+      const world = logicalToWorld(evt.pos, this.projection.config);
+      this.spawnFlashLight(world.worldX, 1.2, world.worldZ, 0x38bdf8, 9.0, 0.28);
+      this.spawnSparkBurst(world.worldX, 1.15, world.worldZ, [0x38bdf8, 0xfde047, 0xffffff], 18, 3.8, 0.4, 4.2);
+      this.trauma = Math.min(1.0, this.trauma + 0.22);
     } else if (evt.kind === 'enemy_died') {
       const world = logicalToWorld(evt.pos, this.projection.config);
       this.spawnBurst(world.worldX, 1.05, world.worldZ, this.fireRuneTex, 2.0);

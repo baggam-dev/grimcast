@@ -349,8 +349,8 @@ export class BattleHud {
               <p>카드를 전장으로 드래그해 즉시 시전하거나, 숫자키 <b>1~5</b>(또는 탭)로 선택한 뒤 목표 지점을 클릭하세요.</p>
             </div>
             <div class="guide-card">
-              <strong>2. 전방 방어막 영역</strong>
-              <p><b>방어막·반사·집중</b> 카드는 내 바로 앞 푸른 전방 영역에 드롭/클릭하면 실드와 버프가 전개됩니다.</p>
+              <strong>2. 액티브 패링 &amp; 투사체 쳐내기</strong>
+              <p>카드를 선택하지 않은 상태에서 <b>날아오는 적 투사체</b>를 클릭/탭하면 즉시 반사(+0.5 마나)! <b>황금 경고</b>가 뜬 적을 클릭하면 <b>저스트 패링</b>(공격 차단+넉백+실드), 평소 적 클릭 시 <b>무료 기본 마탄</b>이 발사됩니다.</p>
             </div>
             <div class="guide-card">
               <strong>3. 비인접 동일 카드 합성</strong>
@@ -880,12 +880,25 @@ export class BattleHud {
       const label = `✦ ${COMBO_CODEX_CATALOG[evt.comboId].titleKo}!`;
       this.spawnFloatingText(label, pt.x, pt.y - 32, 'combo');
     } else if (evt.kind === 'projectile_reflected') {
+      const pt = evt.pos
+        ? this.projectLogical(evt.pos)
+        : { x: window.innerWidth * 0.5, y: window.innerHeight * 0.48 };
       this.spawnFloatingText(
-        '✨ 반사!',
-        window.innerWidth * 0.5,
-        window.innerHeight * 0.48,
-        'shield',
+        evt.activeDeflect ? '✨ 쳐내기 반사! +0.5 마나' : '✨ 반사!',
+        pt.x,
+        pt.y - 18,
+        'combo',
       );
+      this.triggerStaffRecoil('frost');
+    } else if (evt.kind === 'counter_parry') {
+      const pt = this.projectLogical(evt.pos);
+      this.spawnFloatingText(
+        `⚡ 패링! -${evt.damage} · 실드 +${evt.shieldRestored}`,
+        pt.x,
+        pt.y - 24,
+        'combo',
+      );
+      this.triggerStaffRecoil('shield');
     } else if (evt.kind === 'enemy_died') {
       const pt = this.projectLogical(evt.pos);
       this.spawnFloatingText('처치!', pt.x, pt.y - 26, 'kill');

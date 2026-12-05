@@ -140,4 +140,60 @@ describe('Dungeon Expansion (7-tier map, Goblin, Heal card, Room Modifiers)', ()
     expect(res.ok).toBe(true);
     expect(run.activeEvent).toBeNull();
   });
+
+  it('supports active projectile deflection (+0.5 mana), golden-window Just Parry counter, and free active arcane bolt', () => {
+    const battle = new BattleState({
+      seed: 606,
+      waves: [
+        {
+          waveNumber: 1,
+          enemies: [
+            { nameKo: '해골 병사', archetype: 'skeleton', x: 0.0, d: 0.14, maxHp: 40, attackDamage: 12, moveSpeedPerSec: 0, windupSec: 2.0 },
+          ],
+        },
+      ],
+    });
+    battle.mana = 4;
+    battle.vitals.shield = 10;
+
+    // 1) Active projectile deflect
+    battle.enemyProjectiles.push({
+      id: 99,
+      originEnemyId: battle.enemies[0].id,
+      x: 0.1,
+      d: 0.4,
+      damage: 14,
+      speedPerTick: 0.02,
+      reflected: false,
+    });
+    battle.enqueueCommand({ kind: 'deflect_projectile', projectileId: 99 });
+    const deflectEvts = battle.stepTick();
+    expect(deflectEvts.some((e) => e.kind === 'projectile_reflected' && e.activeDeflect)).toBe(true);
+    expect(battle.enemyProjectiles[0].reflected).toBe(true);
+    expect(battle.mana).toBeGreaterThanOrEqual(4.5);
+    battle.enemyProjectiles.length = 0;
+
+    // 2) Golden-window Just Parry counter (windup >= 60%)
+    const skel = battle.enemies[0];
+    skel.phase = 'winding_up';
+    skel.windupProgressTicks = Math.ceil(skel.windupDurationTicks * 0.7);
+    const dBefore = skel.d;
+    const hpBefore = skel.hp;
+    battle.enqueueCommand({ kind: 'active_strike', enemyId: skel.id });
+    const parryEvts = battle.stepTick();
+    expect(parryEvts.some((e) => e.kind === 'counter_parry')).toBe(true);
+    expect(skel.phase).toBe('recovering');
+    expect(skel.d).toBeGreaterThan(dBefore);
+    expect(skel.hp).toBe(hpBefore - 8);
+    expect(battle.vitals.shield).toBe(14);
+    expect(battle.parryCooldownTicks).toBeGreaterThan(0);
+
+    // 3) Outside parry window -> free active arcane bolt (4 dmg)
+    const hpBeforeBolt = skel.hp;
+    battle.enqueueCommand({ kind: 'active_strike', enemyId: skel.id });
+    battle.stepTick();
+    battle.stepTick();
+    battle.stepTick();
+    expect(skel.hp).toBe(hpBeforeBolt - 4);
+  });
 });

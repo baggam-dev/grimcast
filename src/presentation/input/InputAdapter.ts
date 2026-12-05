@@ -73,6 +73,22 @@ export class InputAdapter {
         return;
       }
 
+      // Active defense: when no card is selected, clicking/tapping an incoming enemy projectile deflects it!
+      if (this.controller.getSnapshot().selection.kind === 'idle') {
+        const rect = this.canvas.getBoundingClientRect();
+        const projId = this.dungeon.projection.pickEnemyProjectileAtScreenPoint(
+          e.clientX,
+          e.clientY,
+          rect,
+          this.dungeon.camera,
+          this.controller.getEnemyProjectiles(),
+        );
+        if (projId !== null) {
+          this.controller.handleProjectileDeflect(projId);
+          return;
+        }
+      }
+
       const { ground, enemyId } = this.sampleAtClientPoint(e.clientX, e.clientY);
       this.controller.handleBattlefieldHover(ground, enemyId);
       this.controller.handleBattlefieldTap(ground, enemyId);

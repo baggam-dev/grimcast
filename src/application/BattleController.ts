@@ -615,9 +615,32 @@ export class BattleController {
     this.emitSnapshot();
   }
 
+  getEnemyProjectiles() {
+    return this.battle.enemyProjectiles;
+  }
+
+  handleProjectileDeflect(projectileId: number): boolean {
+    this.sound.unlock();
+    if (this.clock.isPaused() || this.battle.roomStatus !== 'active' || this.overlay !== 'none') {
+      return false;
+    }
+    this.battle.enqueueCommand({ kind: 'deflect_projectile', projectileId });
+    this.emitSnapshot();
+    return true;
+  }
+
   handleBattlefieldTap(groundLogical: LogicalPos | null, enemyId: number | null): boolean {
     this.sound.unlock();
     if (this.clock.isPaused() || this.battle.roomStatus !== 'active' || this.overlay !== 'none') {
+      return false;
+    }
+    if (this.selection.kind === 'idle') {
+      if (enemyId !== null) {
+        this.battle.enqueueCommand({ kind: 'active_strike', enemyId });
+        this.sound.playSelect();
+        this.emitSnapshot();
+        return true;
+      }
       return false;
     }
     return this.tryCastSelectedAt(groundLogical, enemyId, false);
@@ -1086,6 +1109,13 @@ export class BattleController {
       }
       case 'projectile_reflected':
         this.sound.playReflect();
+        if (evt.activeDeflect) {
+          this.statusMessage = '✨ 투사체 직접 쳐내기 성공! (+0.5 마나)';
+        }
+        break;
+      case 'counter_parry':
+        this.sound.playReflect();
+        this.statusMessage = `⚡ 저스트 패링 성공! 공격 차단 · 피해 ${evt.damage} · 실드 +${evt.shieldRestored}`;
         break;
       case 'enemy_died':
         this.sound.playEnemyDie();

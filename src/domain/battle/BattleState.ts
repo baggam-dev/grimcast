@@ -56,7 +56,9 @@ export type RoomStatus = 'active' | 'cleared' | 'defeated';
 export type BattleCommand =
   | { readonly kind: 'cast'; readonly command: CastCommand }
   | { readonly kind: 'discard'; readonly instanceId: number }
-  | { readonly kind: 'basic_bolt'; readonly enemyId?: number };
+  | { readonly kind: 'basic_bolt'; readonly enemyId?: number }
+  | { readonly kind: 'deflect_projectile'; readonly projectileId: number }
+  | { readonly kind: 'active_strike'; readonly enemyId: number };
 
 export interface ScheduledEffect {
   readonly id: number;
@@ -146,6 +148,16 @@ export type BattleEvent =
       readonly tick: number;
       readonly projectileId: number;
       readonly originEnemyId: number;
+      readonly pos?: LogicalPos;
+      readonly activeDeflect?: boolean;
+    }
+  | {
+      readonly kind: 'counter_parry';
+      readonly tick: number;
+      readonly enemyId: number;
+      readonly pos: LogicalPos;
+      readonly damage: number;
+      readonly shieldRestored: number;
     }
   | {
       readonly kind: 'enemy_died';
@@ -190,6 +202,11 @@ export interface BattleSummaryStats {
 const WAVE_BREATHER_TICKS = 36; // 1.2s between waves
 const BASIC_BOLT_COOLDOWN_TICKS = 27; // 0.9s
 const BASIC_BOLT_DAMAGE = 4;
+const ACTIVE_BOLT_COOLDOWN_TICKS = 24; // 0.8s
+const PARRY_COOLDOWN_TICKS = 66; // 2.2s
+export const PARRY_TIMING_RATIO = 0.6; // final 40% of enemy windup = golden parry timing
+const PARRY_COUNTER_DAMAGE = 8;
+const PARRY_SHIELD_GAIN = 4;
 const REFLECT_WINDOW_TICKS = 42; // 1.4s
 const FOCUS_DURATION_TICKS = 240; // 8.0s (max stack 1)
 export const FOCUS_MANA_REGEN_BONUS = 0.65;
@@ -217,6 +234,8 @@ export class BattleState {
 
   public discardCooldownTicks = 0;
   public basicBoltCooldownTicks = 0;
+  public parryCooldownTicks = 0;
+  public activeBoltCooldownTicks = 0;
   public reflectWindowTicks = 0;
   public focusBuffTicks = 0;
   public waveBreatherTicks = 0;
@@ -388,6 +407,10 @@ export class BattleState {
         this.handleDiscardCommand(cmd.instanceId);
       } else if (cmd.kind === 'basic_bolt') {
         this.handleBasicBoltCommand(cmd.enemyId);
+      } else if (cmd.kind === 'deflect_projectile') {
+        this.handleDeflectProjectileCommand(cmd.projectileId);
+      } else if (cmd.kind === 'active_strike') {
+        this.handleActiveStrikeCommand(cmd.enemyId);
       }
     }
   }
@@ -582,6 +605,79 @@ export class BattleState {
     });
   }
 
+  private handleDeflectProjectileCommand(projectileId: number): void {
+    const proj = this.enemyProjectiles.find((p) => p.id === projectileId && !p.reflected);
+    if (!proj) return;
+
+    proj.reflected = true;
+    this.reflectionsTriggered += 1;
+    this.mana = Math.min(this.config.maxMana, this.mana + 0.5);
+    if (this.stats.reflectShieldRestore > 0) {
+      restorePlayerShield(this.vitals, this.stats.reflectShieldRestore, this.stats.shieldCap);
+    }
+    this.tickEvents.push({
+      kind: 'projectile_reflected',
+      tick: this.currentTick,
+      projectileId: proj.id,
+      originEnemyId: proj.originEnemyId,
+      pos: { x: proj.x, d: proj.d },
+      activeDeflect: true,
+    });
+    this.tickEvents.push({
+      kind: 'combo_triggered',
+      tick: this.currentTick,
+      comboId: 'projectile_reflect',
+      pos: { x: proj.x, d: proj.d },
+    });
+  }
+
+  private handleActiveStrikeCommand(enemyId: number): void {
+    const target = this.enemies.find((e) => e.id === enemyId && e.alive);
+    if (!target) return;
+
+    const windupRatio =
+      target.phase === 'winding_up' && target.windupDurationTicks > 0
+        ? target.windupProgressTicks / target.windupDurationTicks
+        : 0;
+
+    // 1) Just Parry Counter during enemy golden windup timing (final 40%)
+    if (windupRatio >= PARRY_TIMING_RATIO && this.parryCooldownTicks === 0) {
+      target.windupProgressTicks = 0;
+      target.phase = 'recovering';
+      target.recoverRemainingTicks = Math.round(1.6 * TICK_RATE);
+      if (!target.moveImmune) {
+        target.d = Math.min(0.95, target.d + 0.14);
+      }
+      const res = applyDamageToEnemy(target, PARRY_COUNTER_DAMAGE, { isDirectProjectile: false });
+      this.totalDamageDealt += res.dealt;
+      if (res.killed) this.onEnemyKilled(target);
+      const shieldRestored = restorePlayerShield(this.vitals, PARRY_SHIELD_GAIN, this.stats.shieldCap);
+      this.parryCooldownTicks = PARRY_COOLDOWN_TICKS;
+      this.tickEvents.push({
+        kind: 'counter_parry',
+        tick: this.currentTick,
+        enemyId: target.id,
+        pos: { x: target.x, d: target.d },
+        damage: res.dealt,
+        shieldRestored,
+      });
+      return;
+    }
+
+    // 2) Otherwise fire a free quick arcane bolt (0.8s cooldown) so the player is never idle
+    if (this.activeBoltCooldownTicks > 0) return;
+    this.activeBoltCooldownTicks = ACTIVE_BOLT_COOLDOWN_TICKS;
+    this.basicBoltsCast += 1;
+    this.scheduledEffects.push({
+      id: this.nextEffectId++,
+      kind: 'basic_bolt',
+      resolveAtTick: this.currentTick + 2,
+      sourceCardInstanceIds: [],
+      target: { kind: 'enemy', enemyId: target.id },
+      fallbackPos: { x: target.x, d: target.d },
+    });
+  }
+
   private advanceResourcesAndTimers(): void {
     this.mana = Math.min(
       this.config.maxMana,
@@ -590,6 +686,8 @@ export class BattleState {
 
     if (this.discardCooldownTicks > 0) this.discardCooldownTicks -= 1;
     if (this.basicBoltCooldownTicks > 0) this.basicBoltCooldownTicks -= 1;
+    if (this.parryCooldownTicks > 0) this.parryCooldownTicks -= 1;
+    if (this.activeBoltCooldownTicks > 0) this.activeBoltCooldownTicks -= 1;
     if (this.reflectWindowTicks > 0) this.reflectWindowTicks -= 1;
     if (this.focusBuffTicks > 0) this.focusBuffTicks -= 1;
 

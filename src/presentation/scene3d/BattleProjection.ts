@@ -139,4 +139,39 @@ export class BattleProjection {
 
     return pickEnemyFromScreenCandidates(localX, localY, candidates);
   }
+
+  /**
+   * Picks an incoming (non-reflected) enemy projectile near the screen click/tap point
+   * with a generous 42px radius so players can reliably deflect spells mid-flight.
+   */
+  pickEnemyProjectileAtScreenPoint(
+    clientX: number,
+    clientY: number,
+    rect: DOMRect,
+    camera: THREE.Camera,
+    projectiles: readonly { readonly id: number; readonly x: number; readonly d: number; readonly reflected: boolean }[],
+  ): number | null {
+    const localX = clientX - rect.left;
+    const localY = clientY - rect.top;
+    let bestId: number | null = null;
+    let bestDist = 42;
+
+    for (const p of projectiles) {
+      if (p.reflected) continue;
+      const w = logicalToWorld({ x: p.x, d: p.d }, this.config);
+      const sp = this.worldToScreen(
+        new THREE.Vector3(w.worldX, 1.05, w.worldZ),
+        camera,
+        rect.width,
+        rect.height,
+      );
+      if (!sp.visible) continue;
+      const dist = Math.hypot(localX - sp.x, localY - sp.y);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        bestId = p.id;
+      }
+    }
+    return bestId;
+  }
 }
