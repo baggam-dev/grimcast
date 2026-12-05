@@ -49,6 +49,14 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      // Ignore SW registration failure on unsupported or restricted contexts
+    });
+  });
+}
+
 declare global {
   interface Window {
     renderer: typeof dungeon.renderer;

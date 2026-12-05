@@ -6,14 +6,31 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
+    <meta
+      name="description"
+      content="Grimcast — 도트 그래픽 고정 1인칭 실시간 마나·수동 손패 마법 덱빌딩 로그라이트"
+    />
+    <meta name="theme-color" content="#0b0f1e" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Grimcast" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>Grimcast — 단계 C 첫 수직 단면</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <title>Grimcast — 도트 1인칭 마법 덱빌딩 로그라이트</title>
   </head>
   <body>
     <div id="app">
       <canvas id="battlefield-canvas" aria-label="Grimcast 3D 도트 전장"></canvas>
       <div id="hud-root"></div>
+      <div class="portrait-rotate-overlay" role="status" aria-live="polite">
+        <div class="portrait-rotate-card">
+          <div class="portrait-rotate-icon">📱↻</div>
+          <strong>가로 화면으로 회전해 주세요</strong>
+          <p>Grimcast는 모바일 가로 화면(16:9)에 최적화되어 있습니다.</p>
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

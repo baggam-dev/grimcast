@@ -1958,5 +1958,55 @@ body {
   gap: 6px;
 }
 
+/* Mobile portrait-mode rotation guide (hidden on desktop and landscape viewports) */
+.portrait-rotate-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(8, 11, 22, 0.94);
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+
+.portrait-rotate-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 290px;
+  padding: 20px 22px;
+  border-radius: 10px;
+  background: rgba(16, 22, 40, 0.96);
+  border: 1.5px solid var(--gold-dim);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.72);
+}
+
+.portrait-rotate-icon {
+  font-size: 32px;
+  line-height: 1;
+}
+
+.portrait-rotate-card strong {
+  font-size: 15px;
+  color: var(--gold);
+}
+
+.portrait-rotate-card p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-sub);
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .portrait-rotate-overlay {
+    display: flex;
+  }
+}
+
+
 
 
