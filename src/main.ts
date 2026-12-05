@@ -16,7 +16,20 @@ const projection = new BattleProjection();
 const controller = new BattleController();
 const dungeon = new DungeonScene(canvas, projection);
 const input = new InputAdapter(canvas, dungeon, controller);
-new BattleHud(hudRoot, controller, (x, y) => input.sampleAtClientPoint(x, y));
+new BattleHud(
+  hudRoot,
+  controller,
+  (x, y) => input.sampleAtClientPoint(x, y),
+  (pos) => {
+    const rect = canvas.getBoundingClientRect();
+    const worldPos = projection.logicalToWorldVector(
+      pos,
+      projection.config.enemyBaseHeightWorld * 0.72,
+    );
+    const sp = projection.worldToScreen(worldPos, dungeon.camera, rect.width, rect.height);
+    return { x: rect.left + sp.x, y: rect.top + sp.y };
+  },
+);
 input.attach();
 
 controller.onBattleEvent((event) => {

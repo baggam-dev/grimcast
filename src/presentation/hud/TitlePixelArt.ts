@@ -234,4 +234,139 @@ export const PIXEL_ICONS = {
     <rect x="9" y="12" width="6" height="2" fill="#94a3b8"/>
     <rect x="11" y="12" width="2" height="2" fill="#0f172a"/>
   </svg>`,
+
+  // HUD Top Buttons (Equipment Satchel, Pause Bars, Gear, Gold Coin)
+  bag: `<svg class="px-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="5" y="2" width="6" height="2" fill="#d97706"/>
+    <rect x="3" y="4" width="10" height="10" fill="#78350f"/>
+    <rect x="4" y="5" width="8" height="8" fill="#92400e"/>
+    <rect x="3" y="7" width="10" height="2" fill="#5c280a"/>
+    <rect x="7" y="6" width="2" height="4" fill="#fbbf24"/>
+    <rect x="4" y="4" width="8" height="1" fill="#b45309"/>
+  </svg>`,
+
+  pause: `<svg class="px-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="3" y="3" width="4" height="10" fill="#0f172a"/>
+    <rect x="4" y="4" width="2" height="8" fill="#e2e8f0"/>
+    <rect x="9" y="3" width="4" height="10" fill="#0f172a"/>
+    <rect x="10" y="4" width="2" height="8" fill="#e2e8f0"/>
+  </svg>`,
+
+  gear: `<svg class="px-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="7" y="1" width="2" height="14" fill="#94a3b8"/>
+    <rect x="1" y="7" width="14" height="2" fill="#94a3b8"/>
+    <rect x="3" y="3" width="10" height="10" fill="#64748b"/>
+    <rect x="4" y="4" width="8" height="8" fill="#cbd5e1"/>
+    <rect x="6" y="6" width="4" height="4" fill="#1e293b"/>
+  </svg>`,
+
+  coin: `<svg class="px-icon px-icon-sm" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="4" y="2" width="8" height="12" fill="#b45309"/>
+    <rect x="2" y="4" width="12" height="8" fill="#b45309"/>
+    <rect x="4" y="3" width="8" height="10" fill="#f59e0b"/>
+    <rect x="3" y="4" width="10" height="8" fill="#fbbf24"/>
+    <rect x="6" y="5" width="4" height="6" fill="#fef08a"/>
+    <rect x="7" y="6" width="2" height="4" fill="#d97706"/>
+  </svg>`,
+
+  // Spell Card 16x16 Pixel Icons
+  fire: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="7" y="1" width="2" height="3" fill="#ea580c"/>
+    <rect x="5" y="4" width="6" height="4" fill="#ea580c"/>
+    <rect x="3" y="7" width="10" height="6" fill="#dc2626"/>
+    <rect x="4" y="6" width="8" height="7" fill="#f97316"/>
+    <rect x="5" y="13" width="6" height="2" fill="#ea580c"/>
+    <rect x="6" y="8" width="4" height="5" fill="#fbbf24"/>
+    <rect x="7" y="10" width="2" height="3" fill="#fef9c3"/>
+  </svg>`,
+
+  frost: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="7" y="1" width="2" height="14" fill="#38bdf8"/>
+    <rect x="1" y="7" width="14" height="2" fill="#38bdf8"/>
+    <rect x="3" y="3" width="2" height="2" fill="#7dd3fc"/>
+    <rect x="11" y="3" width="2" height="2" fill="#7dd3fc"/>
+    <rect x="3" y="11" width="2" height="2" fill="#7dd3fc"/>
+    <rect x="11" y="11" width="2" height="2" fill="#7dd3fc"/>
+    <rect x="5" y="5" width="6" height="6" fill="#bae6fd"/>
+    <rect x="7" y="7" width="2" height="2" fill="#ffffff"/>
+  </svg>`,
+
+  oil: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="6" y="2" width="4" height="2" fill="#d4a24c"/>
+    <rect x="7" y="4" width="2" height="2" fill="#92400e"/>
+    <rect x="4" y="6" width="8" height="8" fill="#1c1917"/>
+    <rect x="5" y="7" width="6" height="6" fill="#292524"/>
+    <rect x="4" y="6" width="8" height="1" fill="#d4a24c"/>
+    <rect x="4" y="13" width="8" height="1" fill="#d4a24c"/>
+    <rect x="5" y="10" width="6" height="3" fill="#b45309"/>
+    <rect x="6" y="8" width="2" height="2" fill="#fde047"/>
+  </svg>`,
+
+  wind: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="2" y="3" width="12" height="2" fill="#5eead4"/>
+    <rect x="12" y="2" width="2" height="2" fill="#ccfbf1"/>
+    <rect x="4" y="6" width="9" height="2" fill="#2dd4bf"/>
+    <rect x="5" y="9" width="7" height="2" fill="#14b8a6"/>
+    <rect x="6" y="12" width="4" height="2" fill="#5eead4"/>
+    <rect x="7" y="14" width="2" height="1" fill="#ccfbf1"/>
+  </svg>`,
+
+  shield: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="3" y="2" width="10" height="8" fill="#1d4ed8"/>
+    <rect x="4" y="10" width="8" height="3" fill="#1d4ed8"/>
+    <rect x="6" y="13" width="4" height="2" fill="#1d4ed8"/>
+    <rect x="4" y="3" width="8" height="7" fill="#3b82f6"/>
+    <rect x="5" y="10" width="6" height="2" fill="#3b82f6"/>
+    <rect x="7" y="4" width="2" height="8" fill="#e0f2fe"/>
+    <rect x="5" y="6" width="6" height="2" fill="#e0f2fe"/>
+  </svg>`,
+
+  arcane: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="7" y="1" width="2" height="14" fill="#c084fc"/>
+    <rect x="1" y="7" width="14" height="2" fill="#c084fc"/>
+    <rect x="5" y="5" width="6" height="6" fill="#a855f7"/>
+    <rect x="6" y="6" width="4" height="4" fill="#fde047"/>
+    <rect x="7" y="7" width="2" height="2" fill="#ffffff"/>
+  </svg>`,
+
+  meteor: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="2" y="2" width="3" height="2" fill="#fb923c"/>
+    <rect x="4" y="4" width="4" height="2" fill="#f97316"/>
+    <rect x="6" y="5" width="5" height="3" fill="#ea580c"/>
+    <rect x="7" y="7" width="7" height="7" fill="#dc2626"/>
+    <rect x="8" y="8" width="5" height="5" fill="#f59e0b"/>
+    <rect x="9" y="9" width="3" height="3" fill="#fef08a"/>
+    <rect x="10" y="10" width="1" height="1" fill="#ffffff"/>
+  </svg>`,
 } as const;
+
+/**
+ * First-person pixel-art wizard staff held at the bottom-right of the battlefield.
+ * The orb element (.fp-staff-orb) dynamically shifts color based on the active card theme.
+ */
+export function renderFirstPersonStaffSvg(): string {
+  return `<svg class="fp-staff-svg" viewBox="0 0 28 40" shape-rendering="crispEdges" aria-hidden="true">
+    <!-- Dark outline -->
+    <rect x="11" y="2" width="8" height="10" fill="#090c17"/>
+    <rect x="9" y="4" width="12" height="6" fill="#090c17"/>
+    <!-- Golden prongs clasping the crystal orb -->
+    <rect x="9" y="6" width="2" height="6" fill="#d97706"/>
+    <rect x="19" y="6" width="2" height="6" fill="#d97706"/>
+    <rect x="10" y="11" width="10" height="3" fill="#b45309"/>
+    <rect x="11" y="11" width="8" height="2" fill="#fbbf24"/>
+    <!-- Elemental crystal orb (tinted via CSS currentColor) -->
+    <g class="fp-staff-orb">
+      <rect x="12" y="3" width="6" height="8" fill="currentColor"/>
+      <rect x="11" y="4" width="8" height="6" fill="currentColor"/>
+      <rect x="13" y="4" width="3" height="3" fill="#ffffff" fill-opacity="0.72"/>
+    </g>
+    <!-- Wooden staff shaft angled slightly toward bottom-right -->
+    <rect x="13" y="14" width="5" height="26" fill="#090c17"/>
+    <rect x="14" y="14" width="3" height="26" fill="#78350f"/>
+    <rect x="15" y="14" width="1" height="26" fill="#a16207"/>
+    <!-- Arcane grip wrap -->
+    <rect x="14" y="20" width="3" height="2" fill="#c89b44"/>
+    <rect x="14" y="26" width="3" height="2" fill="#4c1d95"/>
+    <rect x="14" y="30" width="3" height="2" fill="#4c1d95"/>
+  </svg>`;
+}

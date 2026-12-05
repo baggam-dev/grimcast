@@ -3,6 +3,8 @@ import type { StorageLike } from './SaveService.ts';
 export interface UserSettings {
   readonly sfxVolume: number; // [0.0, 1.0]
   readonly sfxMuted: boolean;
+  readonly bgmVolume: number; // [0.0, 1.0]
+  readonly bgmMuted: boolean;
   readonly highContrast: boolean;
   readonly showControlHints: boolean;
 }
@@ -10,6 +12,8 @@ export interface UserSettings {
 export const DEFAULT_USER_SETTINGS: UserSettings = Object.freeze({
   sfxVolume: 0.8,
   sfxMuted: false,
+  bgmVolume: 0.45,
+  bgmMuted: false,
   highContrast: false,
   showControlHints: true,
 });
@@ -49,6 +53,14 @@ export class SettingsService {
           typeof parsed.sfxMuted === 'boolean'
             ? parsed.sfxMuted
             : DEFAULT_USER_SETTINGS.sfxMuted,
+        bgmVolume:
+          typeof parsed.bgmVolume === 'number' && Number.isFinite(parsed.bgmVolume)
+            ? Math.max(0, Math.min(1, parsed.bgmVolume))
+            : DEFAULT_USER_SETTINGS.bgmVolume,
+        bgmMuted:
+          typeof parsed.bgmMuted === 'boolean'
+            ? parsed.bgmMuted
+            : DEFAULT_USER_SETTINGS.bgmMuted,
         highContrast:
           typeof parsed.highContrast === 'boolean'
             ? parsed.highContrast

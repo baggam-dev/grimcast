@@ -25,29 +25,36 @@ import {
   isInSelfCastZone,
   type LogicalPos,
 } from '../../domain/spatial/BattleProjectionMath.ts';
-import { PIXEL_ICONS, renderTitleLogoSvg } from './TitlePixelArt.ts';
+import {
+  PIXEL_ICONS,
+  renderFirstPersonStaffSvg,
+  renderTitleLogoSvg,
+} from './TitlePixelArt.ts';
 
 export type BattlefieldSampler = (
   clientX: number,
   clientY: number,
 ) => { ground: LogicalPos | null; enemyId: number | null };
 
+export type LogicalProjector = (pos: LogicalPos) => { x: number; y: number };
+
 const DRAG_THRESHOLD_PX = 10;
 
-function getCardSvg(theme: CardDefinition['theme']): string {
+function getCardSvg(theme: CardDefinition['theme'], cardId?: string): string {
+  if (cardId === 'meteor') return PIXEL_ICONS.meteor;
   switch (theme) {
     case 'fire':
-      return `<svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M12 2c2 4 6 6 6 11a6 6 0 1 1-12 0c0-2.5 1.5-5 3-6.5 0 2 1.2 3 2.5 3.5C11 7 11.5 4.5 12 2Z" fill="#ff7b29" stroke="#ffd27d" stroke-width="1.3"/></svg>`;
+      return PIXEL_ICONS.fire;
     case 'frost':
-      return `<svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M12 2v20M2 12h20M5 5l14 14M19 5 5 19" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="3" fill="#e0f2fe"/></svg>`;
+      return PIXEL_ICONS.frost;
     case 'oil':
-      return `<svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M12 3c3.5 5.2 6 8.2 6 11.5a6 6 0 1 1-12 0C6 11.2 8.5 8.2 12 3Z" fill="#2c241b" stroke="#d4a259" stroke-width="1.6"/></svg>`;
+      return PIXEL_ICONS.oil;
     case 'wind':
-      return `<svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M4 7h14a2 2 0 1 0-2-2M3 12h16a2 2 0 1 1-2 2M6 17h9" stroke="#5eead4" stroke-width="2" stroke-linecap="round"/></svg>`;
+      return PIXEL_ICONS.wind;
     case 'shield':
-      return `<svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3Z" fill="#2563eb" stroke="#93c5fd" stroke-width="1.6"/><path d="M12 7v8M8 11h8" stroke="#e0f2fe" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+      return PIXEL_ICONS.shield;
     case 'arcane':
-      return `<svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M12 2 15 9l7 3-7 3-3 7-3-7-7-3 7-3 3-7Z" fill="#a855f7" stroke="#fde047" stroke-width="1.4"/></svg>`;
+      return PIXEL_ICONS.arcane;
   }
 }
 
@@ -55,8 +62,12 @@ export class BattleHud {
   private readonly root: HTMLElement;
   private readonly controller: BattleController;
   private readonly sampleBattlefield: BattlefieldSampler;
+  private readonly projectLogical: LogicalProjector;
 
   private vignetteEl!: HTMLElement;
+  private floatingLayerEl!: HTMLElement;
+  private roomTransitionEl!: HTMLElement;
+  private fpStaffEl!: HTMLElement;
   private dragGhostEl!: HTMLElement;
   private hudBottomEl!: HTMLElement;
   private hpFillEl!: HTMLElement;
@@ -108,19 +119,25 @@ export class BattleHud {
   private draftConfig: BalanceConfig;
   private lastHandSignature = '';
   private lastModalSignature = '';
+  private lastTransitionNodeId = '';
   private unsubSnap: (() => void) | null = null;
   private unsubEvents: (() => void) | null = null;
   private vignetteTimeout: number | null = null;
+  private roomTransitionTimeout: number | null = null;
+  private staffRecoilTimeout: number | null = null;
   private activeDragCleanup: (() => void) | null = null;
 
   constructor(
     root: HTMLElement,
     controller: BattleController,
     sampleBattlefield?: BattlefieldSampler,
+    projectLogical?: LogicalProjector,
   ) {
     this.root = root;
     this.controller = controller;
     this.sampleBattlefield = sampleBattlefield ?? (() => ({ ground: null, enemyId: null }));
+    this.projectLogical =
+      projectLogical ?? (() => ({ x: window.innerWidth * 0.5, y: window.innerHeight * 0.42 }));
     this.draftConfig = { ...controller.getSnapshot().config };
     this.buildDom();
     this.unsubSnap = this.controller.subscribe((snap) => this.render(snap));
@@ -130,6 +147,9 @@ export class BattleHud {
   private buildDom(): void {
     this.root.innerHTML = `
       <div class="hit-vignette" data-el="vignette"></div>
+      <div class="floating-text-layer" data-el="floating-layer" data-testid="floating-layer"></div>
+      <div class="room-transition-banner" data-el="room-transition"></div>
+      <div class="fp-staff-rig" data-el="fp-staff" data-testid="fp-staff">${renderFirstPersonStaffSvg()}</div>
       <div class="drag-card-ghost" data-el="drag-ghost" data-testid="drag-ghost"></div>
 
       <header class="hud-top" data-hud-interactive="true">
@@ -149,7 +169,7 @@ export class BattleHud {
             </div>
           </div>
           <div class="gold-row">
-            <span>🪙 골드</span>
+            <span class="gold-label">${PIXEL_ICONS.coin} 골드</span>
             <strong data-el="gold-num">50G</strong>
           </div>
           <button
@@ -169,10 +189,10 @@ export class BattleHud {
         </div>
 
         <div class="top-actions" data-hud-interactive="true">
-          <button type="button" class="icon-btn" data-hud-interactive="true" data-testid="equip-btn" data-el="equip-btn" title="장비 4슬롯">🎒</button>
-          <button type="button" class="icon-btn" data-hud-interactive="true" data-testid="codex-btn" data-el="codex-btn" title="조합 사전">📖</button>
-          <button type="button" class="icon-btn" data-hud-interactive="true" data-testid="pause-btn" data-el="pause-btn" title="일시정지">⏸</button>
-          <button type="button" class="icon-btn" data-hud-interactive="true" data-testid="settings-btn" data-el="settings-btn" title="밸런스 토글">⚙️</button>
+          <button type="button" class="icon-btn" data-hud-interactive="true" data-testid="equip-btn" data-el="equip-btn" title="장비 4슬롯">${PIXEL_ICONS.bag}</button>
+          <button type="button" class="icon-btn" data-hud-interactive="true" data-testid="codex-btn" data-el="codex-btn" title="조합 사전">${PIXEL_ICONS.grimoire}</button>
+          <button type="button" class="icon-btn" data-hud-interactive="true" data-testid="pause-btn" data-el="pause-btn" title="일시정지">${PIXEL_ICONS.pause}</button>
+          <button type="button" class="icon-btn" data-hud-interactive="true" data-testid="settings-btn" data-el="settings-btn" title="사운드 및 설정">${PIXEL_ICONS.gear}</button>
         </div>
       </header>
 
@@ -382,6 +402,15 @@ export class BattleHud {
             </div>
           </div>
           <div class="setting-row">
+            <span>배경음(BGM)</span>
+            <div class="seg-group" data-user-setting="bgmVolume">
+              <button type="button" data-val="mute" data-testid="bgm-mute-btn">음소거</button>
+              <button type="button" data-val="0.3">30%</button>
+              <button type="button" data-val="0.45">45%</button>
+              <button type="button" data-val="0.8">80%</button>
+            </div>
+          </div>
+          <div class="setting-row">
             <span>고대비 시인성</span>
             <div class="seg-group" data-user-setting="highContrast">
               <button type="button" data-val="false">OFF</button>
@@ -503,6 +532,9 @@ export class BattleHud {
     `;
 
     this.vignetteEl = this.query('[data-el="vignette"]');
+    this.floatingLayerEl = this.query('[data-el="floating-layer"]');
+    this.roomTransitionEl = this.query('[data-el="room-transition"]');
+    this.fpStaffEl = this.query('[data-el="fp-staff"]');
     this.dragGhostEl = this.query('[data-el="drag-ghost"]');
     this.hudBottomEl = this.query('[data-el="hud-bottom"]');
     this.hpFillEl = this.query('[data-el="hp-fill"]');
@@ -676,6 +708,12 @@ export class BattleHud {
             } else {
               this.controller.updateUserSettings({ sfxMuted: false, sfxVolume: Number(val) });
             }
+          } else if (userSetting === 'bgmVolume') {
+            if (val === 'mute') {
+              this.controller.updateUserSettings({ bgmMuted: true });
+            } else {
+              this.controller.updateUserSettings({ bgmMuted: false, bgmVolume: Number(val) });
+            }
           } else if (userSetting === 'highContrast') {
             this.controller.updateUserSettings({ highContrast: val === 'true' });
           } else if (userSetting === 'showControlHints') {
@@ -758,6 +796,16 @@ export class BattleHud {
           } else {
             current = '1';
           }
+        } else if (userKey === 'bgmVolume') {
+          if (userSettings.bgmMuted) {
+            current = 'mute';
+          } else if (userSettings.bgmVolume <= 0.36) {
+            current = '0.3';
+          } else if (userSettings.bgmVolume <= 0.6) {
+            current = '0.45';
+          } else {
+            current = '0.8';
+          }
         } else if (userKey === 'highContrast') {
           current = String(userSettings.highContrast);
         } else if (userKey === 'showControlHints') {
@@ -779,9 +827,95 @@ export class BattleHud {
   }
 
   private onBattleEvent(evt: BattleEvent): void {
-    if (evt.kind === 'enemy_struck_player') {
+    if (evt.kind === 'cast_succeeded') {
+      this.triggerStaffRecoil(evt.definition.theme);
+    } else if (evt.kind === 'effect_hit') {
+      if (evt.damage > 0 && evt.pos) {
+        const pt = this.projectLogical(evt.pos);
+        const isHeavy = evt.effectKind === 'inferno' || evt.effectKind === 'meteor';
+        const isFrost = evt.effectKind === 'frost';
+        const cls = isHeavy ? 'heavy' : isFrost ? 'frost' : 'dmg';
+        const prefix = isHeavy ? '🔥 ' : isFrost ? '❄️ ' : '';
+        const suffix = evt.splashHits > 1 ? ` ×${evt.splashHits}` : '';
+        this.spawnFloatingText(`${prefix}-${evt.damage}${suffix}`, pt.x, pt.y - 12, cls);
+      } else if (evt.shieldRestored > 0) {
+        this.spawnFloatingText(
+          `+${evt.shieldRestored} 실드`,
+          window.innerWidth * 0.5,
+          window.innerHeight * 0.62,
+          'shield',
+        );
+      }
+    } else if (evt.kind === 'combo_triggered') {
+      const pt = evt.pos
+        ? this.projectLogical(evt.pos)
+        : { x: window.innerWidth * 0.5, y: window.innerHeight * 0.36 };
+      const label = `✦ ${COMBO_CODEX_CATALOG[evt.comboId].titleKo}!`;
+      this.spawnFloatingText(label, pt.x, pt.y - 32, 'combo');
+    } else if (evt.kind === 'projectile_reflected') {
+      this.spawnFloatingText(
+        '✨ 반사!',
+        window.innerWidth * 0.5,
+        window.innerHeight * 0.48,
+        'shield',
+      );
+    } else if (evt.kind === 'enemy_died') {
+      const pt = this.projectLogical(evt.pos);
+      this.spawnFloatingText('처치!', pt.x, pt.y - 26, 'kill');
+    } else if (evt.kind === 'enemy_struck_player') {
       this.flashVignette(evt.hpLost > 0 ? 'hp' : 'shield');
+      const label =
+        evt.hpLost > 0 ? `-${evt.hpLost} HP` : `🛡 -${evt.shieldAbsorbed} 방어`;
+      this.spawnFloatingText(
+        label,
+        window.innerWidth * 0.24,
+        window.innerHeight * 0.28,
+        evt.hpLost > 0 ? 'player-hit' : 'shield',
+      );
     }
+  }
+
+  private spawnFloatingText(
+    text: string,
+    x: number,
+    y: number,
+    variant: 'dmg' | 'heavy' | 'frost' | 'shield' | 'combo' | 'kill' | 'player-hit',
+  ): void {
+    const el = document.createElement('div');
+    el.className = `float-combat-text variant-${variant}`;
+    el.textContent = text;
+    const jitterX = (Math.random() - 0.5) * 18;
+    const clampedX = Math.max(56, Math.min(window.innerWidth - 56, x + jitterX));
+    const clampedY = Math.max(48, Math.min(window.innerHeight - 96, y));
+    el.style.left = `${Math.round(clampedX)}px`;
+    el.style.top = `${Math.round(clampedY)}px`;
+    this.floatingLayerEl.appendChild(el);
+    window.setTimeout(() => {
+      el.remove();
+    }, 820);
+  }
+
+  private triggerStaffRecoil(theme: CardDefinition['theme']): void {
+    this.fpStaffEl.dataset.theme = theme;
+    this.fpStaffEl.classList.remove('casting');
+    void this.fpStaffEl.offsetWidth;
+    this.fpStaffEl.classList.add('casting');
+    if (this.staffRecoilTimeout !== null) window.clearTimeout(this.staffRecoilTimeout);
+    this.staffRecoilTimeout = window.setTimeout(() => {
+      this.fpStaffEl.classList.remove('casting');
+    }, 240);
+  }
+
+  private triggerRoomTransition(title: string, isBoss: boolean): void {
+    this.roomTransitionEl.textContent = title;
+    this.roomTransitionEl.classList.toggle('boss', isBoss);
+    this.roomTransitionEl.classList.remove('visible');
+    void this.roomTransitionEl.offsetWidth;
+    this.roomTransitionEl.classList.add('visible');
+    if (this.roomTransitionTimeout !== null) window.clearTimeout(this.roomTransitionTimeout);
+    this.roomTransitionTimeout = window.setTimeout(() => {
+      this.roomTransitionEl.classList.remove('visible');
+    }, 1500);
   }
 
   private flashVignette(kind: 'hp' | 'shield'): void {
@@ -928,6 +1062,26 @@ export class BattleHud {
       'hints-hidden',
       !snap.userSettings.showControlHints && snap.selection.kind === 'idle',
     );
+
+    if (snap.selection.kind === 'selected') {
+      this.fpStaffEl.dataset.theme = snap.selection.definition.theme;
+      this.fpStaffEl.classList.add('aiming');
+    } else {
+      delete this.fpStaffEl.dataset.theme;
+      this.fpStaffEl.classList.remove('aiming');
+    }
+
+    if (snap.overlay === 'title') {
+      this.lastTransitionNodeId = '';
+    } else if (snap.overlay === 'none' && snap.currentNodeId !== this.lastTransitionNodeId) {
+      this.lastTransitionNodeId = snap.currentNodeId;
+      const bannerTitle = snap.isBossRoom
+        ? `👑 보스 출현 · ${snap.roomNameKo}`
+        : snap.isEliteRoom
+          ? `🔥 정예 전투 · ${snap.roomNameKo}`
+          : `⚔️ ${snap.roomNameKo}`;
+      this.triggerRoomTransition(bannerTitle, snap.isBossRoom);
+    }
 
     // Overlays visibility
     this.titleOverlayEl.classList.toggle('visible', snap.overlay === 'title');
@@ -1306,18 +1460,25 @@ export class BattleHud {
     );
   }
 
-  private showDragGhost(def: CardDefinition, isFusion: boolean, x: number, y: number): void {
+  private showDragGhost(
+    def: CardDefinition,
+    isFusion: boolean,
+    x: number,
+    y: number,
+    isTouch = false,
+  ): void {
     this.dragGhostEl.className = `drag-card-ghost visible theme-${def.theme}${isFusion ? ' fused' : ''}`;
     this.dragGhostEl.innerHTML = `
       <span class="card-cost">${def.manaCost}</span>
-      <span class="card-icon">${getCardSvg(def.theme)}</span>
+      <span class="card-icon">${getCardSvg(def.theme, def.id)}</span>
       <span class="card-name">${isFusion ? `★ ${def.nameKo}` : def.nameKo}</span>
     `;
-    this.moveDragGhost(x, y);
+    this.moveDragGhost(x, y, isTouch);
   }
 
-  private moveDragGhost(x: number, y: number): void {
-    this.dragGhostEl.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, -85%)`;
+  private moveDragGhost(x: number, y: number, isTouch = false): void {
+    const yOffset = isTouch ? '-120%' : '-88%';
+    this.dragGhostEl.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, ${yOffset})`;
   }
 
   private hideDragGhost(): void {
@@ -1339,6 +1500,7 @@ export class BattleHud {
     this.activeDragCleanup?.();
 
     const pointerId = e.pointerId;
+    const isTouch = e.pointerType === 'touch';
     const startX = e.clientX;
     const startY = e.clientY;
     let isDragging = false;
@@ -1371,11 +1533,11 @@ export class BattleHud {
         const snap = this.controller.getSnapshot();
         if (snap.selection.kind === 'selected') {
           activeDef = snap.selection.definition;
-          this.showDragGhost(activeDef, snap.selection.isFusion, ev.clientX, ev.clientY);
+          this.showDragGhost(activeDef, snap.selection.isFusion, ev.clientX, ev.clientY, isTouch);
         }
       }
 
-      this.moveDragGhost(ev.clientX, ev.clientY);
+      this.moveDragGhost(ev.clientX, ev.clientY, isTouch);
 
       if (this.isPointInsideHandDock(ev.clientX, ev.clientY)) {
         this.dragGhostEl.classList.add('cancel-zone');
@@ -1452,7 +1614,7 @@ export class BattleHud {
       btn.innerHTML = `
         <span class="card-hotkey">${slotIdx + 1}</span>
         <span class="card-cost">${def.manaCost}</span>
-        <span class="card-icon">${getCardSvg(def.theme)}</span>
+        <span class="card-icon">${getCardSvg(def.theme, def.id)}</span>
         <span class="card-name">${def.nameKo}</span>
         <span class="card-tag">${def.shortDescKo}</span>
       `;

@@ -1511,4 +1511,232 @@ body {
   box-shadow: 0 0 18px rgba(255, 255, 255, 0.85);
 }
 
+/* Track 1 & 2: Unified Pixel HUD, Floating Combat Text, Room Banner & FP Wizard Staff */
+#hud-root.is-title-mode .fp-staff-rig,
+#hud-root.is-title-mode .room-transition-banner,
+#hud-root.is-title-mode .floating-text-layer {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.gold-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.px-icon-sm {
+  width: 13px;
+  height: 13px;
+}
+
+.px-card-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.icon-btn {
+  border-radius: 3px;
+  border-width: 1.5px;
+  outline: 1.5px solid #090c17;
+}
+
+.icon-btn .px-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.spell-card {
+  border-radius: 4px;
+  outline: 1.5px solid #090c17;
+}
+
+/* Floating Combat Damage & Status Popups */
+.floating-text-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.float-combat-text {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow:
+    -1.5px -1.5px 0 #090c17,
+    1.5px -1.5px 0 #090c17,
+    -1.5px 1.5px 0 #090c17,
+    1.5px 1.5px 0 #090c17,
+    0 3px 6px rgba(0, 0, 0, 0.85);
+  animation: floatCombatPop 820ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.float-combat-text.variant-dmg {
+  color: #fde68a;
+}
+
+.float-combat-text.variant-heavy {
+  font-size: 19px;
+  color: #ff9f43;
+}
+
+.float-combat-text.variant-frost {
+  color: #7dd3fc;
+}
+
+.float-combat-text.variant-shield {
+  font-size: 14px;
+  color: #67e8f9;
+}
+
+.float-combat-text.variant-combo {
+  font-size: 16px;
+  color: #fef08a;
+}
+
+.float-combat-text.variant-kill {
+  font-size: 14px;
+  color: #fca5a5;
+}
+
+.float-combat-text.variant-player-hit {
+  font-size: 16px;
+  color: #f87171;
+}
+
+@keyframes floatCombatPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -15%) scale(0.72);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -62%) scale(1.12);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-50%, -110%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -148%) scale(0.92);
+  }
+}
+
+/* Room & Boss Entrance Transition Banner */
+.room-transition-banner {
+  position: fixed;
+  top: 24%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.92);
+  z-index: 20;
+  pointer-events: none;
+  opacity: 0;
+  padding: 6px 22px;
+  border-radius: 3px;
+  border: 2px solid var(--gold);
+  outline: 2px solid #090c17;
+  background: linear-gradient(90deg, rgba(10, 14, 28, 0.15), rgba(14, 20, 38, 0.94) 18%, rgba(14, 20, 38, 0.94) 82%, rgba(10, 14, 28, 0.15));
+  color: #fef08a;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-shadow: 0 2px 4px #000;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.room-transition-banner.boss {
+  border-color: #f43f5e;
+  color: #fecdd3;
+  box-shadow: 0 0 24px rgba(244, 63, 94, 0.45);
+}
+
+.room-transition-banner.visible {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+/* First-Person Pixel Wizard Staff Rig (bottom-right, non-blocking) */
+.fp-staff-rig {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: 72px;
+  z-index: 8;
+  pointer-events: none;
+  width: 66px;
+  height: 94px;
+  color: #fbbf24;
+  transform-origin: 70% 100%;
+  animation: fpStaffIdle 2.6s ease-in-out infinite;
+  transition: filter 140ms ease, color 140ms ease;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.72));
+}
+
+.fp-staff-rig[data-theme='fire'] {
+  color: #f97316;
+  filter: drop-shadow(0 0 14px rgba(249, 115, 22, 0.72));
+}
+.fp-staff-rig[data-theme='frost'] {
+  color: #38bdf8;
+  filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.72));
+}
+.fp-staff-rig[data-theme='oil'] {
+  color: #d4a24c;
+  filter: drop-shadow(0 0 12px rgba(212, 162, 76, 0.65));
+}
+.fp-staff-rig[data-theme='wind'] {
+  color: #2dd4bf;
+  filter: drop-shadow(0 0 14px rgba(45, 212, 191, 0.72));
+}
+.fp-staff-rig[data-theme='shield'] {
+  color: #60a5fa;
+  filter: drop-shadow(0 0 14px rgba(96, 165, 250, 0.72));
+}
+.fp-staff-rig[data-theme='arcane'] {
+  color: #c084fc;
+  filter: drop-shadow(0 0 16px rgba(192, 132, 252, 0.8));
+}
+
+.fp-staff-svg {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.fp-staff-rig.aiming {
+  transform: translateY(-6px) rotate(-6deg);
+}
+
+.fp-staff-rig.casting {
+  animation: fpStaffCast 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes fpStaffIdle {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(4deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(2deg);
+  }
+}
+
+@keyframes fpStaffCast {
+  0% {
+    transform: translate(-12px, -16px) rotate(-18deg) scale(1.08);
+  }
+  55% {
+    transform: translate(6px, 8px) rotate(10deg) scale(0.96);
+  }
+  100% {
+    transform: translateY(0px) rotate(4deg) scale(1);
+  }
+}
+
 

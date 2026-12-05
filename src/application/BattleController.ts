@@ -185,6 +185,9 @@ export class BattleController {
     this.userSettings = this.settingsService.load();
     this.sound.setVolume(this.userSettings.sfxVolume);
     this.sound.setMuted(this.userSettings.sfxMuted);
+    this.sound.setBgmVolume(this.userSettings.bgmVolume);
+    this.sound.setBgmMuted(this.userSettings.bgmMuted);
+    this.sound.setBgmTrack('title');
 
     // Prepare 3D dungeon backdrop, then pause on the Main Title Screen
     this.startBattleForCurrentNode();
@@ -911,6 +914,7 @@ export class BattleController {
   }
 
   updateUserSettings(partial: Partial<UserSettings>): void {
+    this.sound.unlock();
     this.userSettings = {
       ...this.userSettings,
       ...partial,
@@ -918,9 +922,15 @@ export class BattleController {
         partial.sfxVolume !== undefined
           ? Math.max(0, Math.min(1, partial.sfxVolume))
           : this.userSettings.sfxVolume,
+      bgmVolume:
+        partial.bgmVolume !== undefined
+          ? Math.max(0, Math.min(1, partial.bgmVolume))
+          : this.userSettings.bgmVolume,
     };
     this.sound.setVolume(this.userSettings.sfxVolume);
     this.sound.setMuted(this.userSettings.sfxMuted);
+    this.sound.setBgmVolume(this.userSettings.bgmVolume);
+    this.sound.setBgmMuted(this.userSettings.bgmMuted);
     this.settingsService.save(this.userSettings);
     this.emitSnapshot();
   }
@@ -1001,7 +1011,8 @@ export class BattleController {
         this.run.totals.cardsCast += 1;
         if (evt.isFusion) this.run.totals.fusionsCast += 1;
         this.manaShortageWarning = null;
-        if (evt.definition.theme === 'fire') this.sound.playFireball();
+        if (evt.isFusion || evt.definition.id === 'meteor') this.sound.playInferno();
+        else if (evt.definition.theme === 'fire') this.sound.playFireball();
         else if (evt.definition.theme === 'frost' || evt.definition.theme === 'wind')
           this.sound.playFrost();
         else this.sound.playShield();
@@ -1017,6 +1028,7 @@ export class BattleController {
         }
         break;
       case 'combo_triggered': {
+        this.sound.playCombo();
         const newlyFound = this.run.discoverCombo(evt.comboId);
         if (evt.comboId === 'oil_ignition') this.run.totals.ignitionsTriggered += 1;
         if (evt.comboId === 'projectile_reflect') this.run.totals.reflectionsTriggered += 1;
@@ -1026,6 +1038,12 @@ export class BattleController {
           : `✦ 연계 발동: ${entry.titleKo}!`;
         break;
       }
+      case 'projectile_reflected':
+        this.sound.playReflect();
+        break;
+      case 'enemy_died':
+        this.sound.playEnemyDie();
+        break;
       case 'discard_succeeded':
         this.statusMessage = '카드 1장 버리기 완료 (3초 쿨타임)';
         break;
@@ -1076,6 +1094,9 @@ export class BattleController {
 
   private emitSnapshot(): void {
     const snap = this.getSnapshot();
+    const desiredTrack =
+      snap.overlay === 'title' ? 'title' : snap.isBossRoom ? 'boss' : 'battle';
+    this.sound.setBgmTrack(desiredTrack);
     for (const listener of this.snapshotListeners) {
       listener(snap);
     }

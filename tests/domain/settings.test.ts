@@ -24,13 +24,15 @@ describe('SettingsService (Stage E-M1)', () => {
     expect(svc.load()).toEqual(DEFAULT_USER_SETTINGS);
   });
 
-  it('persists settings and clamps out-of-range sfxVolume on load', () => {
+  it('persists settings and clamps out-of-range sfxVolume/bgmVolume on load', () => {
     const storage = createMemoryStorage();
     const svc = new SettingsService(storage);
 
     const saved = svc.save({
       sfxVolume: 1.8,
       sfxMuted: true,
+      bgmVolume: 1.5,
+      bgmMuted: true,
       highContrast: true,
       showControlHints: false,
     });
@@ -40,12 +42,16 @@ describe('SettingsService (Stage E-M1)', () => {
     expect(reloaded).toEqual({
       sfxVolume: 1,
       sfxMuted: true,
+      bgmVolume: 1,
+      bgmMuted: true,
       highContrast: true,
       showControlHints: false,
     });
 
-    svc.save({ ...reloaded, sfxVolume: -0.5 });
-    expect(svc.load().sfxVolume).toBe(0);
+    svc.save({ ...reloaded, sfxVolume: -0.5, bgmVolume: -0.2 });
+    const clamped = svc.load();
+    expect(clamped.sfxVolume).toBe(0);
+    expect(clamped.bgmVolume).toBe(0);
   });
 
   it('falls back safely to defaults when stored JSON is corrupted', () => {

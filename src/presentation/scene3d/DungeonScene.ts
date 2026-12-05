@@ -133,6 +133,9 @@ export class DungeonScene {
   private titleRuneLight: THREE.PointLight | null = null;
   private isTitleMode = false;
 
+  private readonly enemyHitFlash = new Map<number, number>();
+  private hitstopSec = 0;
+
   private elapsedSec = 0;
   private trauma = 0;
   private shakeTime = 0;
@@ -885,6 +888,16 @@ export class DungeonScene {
               ? 1.6
               : 1.1;
       this.spawnBurst(world.worldX, 0.95, world.worldZ + 0.14, tex, size);
+      if (evt.enemyId !== null && evt.damage > 0) {
+        this.enemyHitFlash.set(evt.enemyId, 0.14);
+      } else if (evt.damage > 0 && evt.splashHits > 0) {
+        for (const id of this.enemyVisuals.keys()) {
+          this.enemyHitFlash.set(id, 0.12);
+        }
+      }
+      if (evt.effectKind === 'meteor' || evt.effectKind === 'inferno') {
+        this.hitstopSec = Math.max(this.hitstopSec, 0.045);
+      }
       this.trauma = Math.min(
         1.0,
         this.trauma +
@@ -898,10 +911,12 @@ export class DungeonScene {
       );
     } else if (evt.kind === 'combo_triggered') {
       this.trauma = Math.min(1.0, this.trauma + 0.35);
+      this.hitstopSec = Math.max(this.hitstopSec, 0.035);
     } else if (evt.kind === 'enemy_died') {
       const world = logicalToWorld(evt.pos, this.projection.config);
       this.spawnBurst(world.worldX, 1.05, world.worldZ, this.fireRuneTex, 1.85);
       this.trauma = Math.min(1.0, this.trauma + 0.32);
+      this.hitstopSec = Math.max(this.hitstopSec, 0.03);
     } else if (evt.kind === 'enemy_struck_player') {
       this.trauma = Math.min(1.0, this.trauma + (evt.hpLost > 0 ? 0.58 : 0.32));
     }
@@ -928,6 +943,32 @@ export class DungeonScene {
   }
 
   render(dt: number): void {
+    // Update enemy hit white flash & squash recoil even during micro hit-stop
+    for (const [id, remaining] of this.enemyHitFlash.entries()) {
+      const visual = this.enemyVisuals.get(id);
+      const next = remaining - dt;
+      if (!visual || next <= 0) {
+        if (visual) {
+          visual.spriteMat.emissive.setHex(0x000000);
+          visual.spriteMat.emissiveIntensity = 0;
+          visual.spriteMesh.scale.set(1, 1, 1);
+        }
+        this.enemyHitFlash.delete(id);
+      } else {
+        this.enemyHitFlash.set(id, next);
+        const t = next / 0.14;
+        visual.spriteMat.emissive.setHex(0xffffff);
+        visual.spriteMat.emissiveIntensity = 1.65 * t;
+        visual.spriteMesh.scale.set(1 + 0.12 * t, 1 - 0.08 * t, 1);
+      }
+    }
+
+    if (this.hitstopSec > 0) {
+      this.hitstopSec = Math.max(0, this.hitstopSec - dt);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
     this.elapsedSec += dt;
 
     for (const torch of this.torchLights) {
