@@ -30,11 +30,26 @@ const FROST_DEF: CardDefinition = Object.freeze({
   manaCost: 2,
   targetType: 'enemy_or_ground',
   areaRadius: 0.22,
+  fusionResultId: 'blizzard',
   effects: Object.freeze([
     Object.freeze({ kind: 'damage', value: 10 }),
     Object.freeze({ kind: 'slow', value: 0.45, durationSec: 3.5 }),
   ]),
   shortDescKo: '소범위 10 + 3.5초 둔화',
+  theme: 'frost',
+});
+
+const BLIZZARD_DEF: CardDefinition = Object.freeze({
+  id: 'blizzard',
+  nameKo: '빙하 폭풍',
+  manaCost: 4,
+  targetType: 'ground_area',
+  areaRadius: 0.46,
+  effects: Object.freeze([
+    Object.freeze({ kind: 'damage', value: 24 }),
+    Object.freeze({ kind: 'slow', value: 0.65, durationSec: 5.0 }),
+  ]),
+  shortDescKo: '합성 광역 24 + 5초 빙결',
   theme: 'frost',
 });
 
@@ -66,8 +81,20 @@ const SHIELD_CHARGE_DEF: CardDefinition = Object.freeze({
   manaCost: 3,
   targetType: 'self',
   areaRadius: 0,
+  fusionResultId: 'bastion',
   effects: Object.freeze([Object.freeze({ kind: 'shield_restore', value: 15 })]),
   shortDescKo: '실드 +15 회복',
+  theme: 'shield',
+});
+
+const BASTION_DEF: CardDefinition = Object.freeze({
+  id: 'bastion',
+  nameKo: '성채 결계',
+  manaCost: 5,
+  targetType: 'self',
+  areaRadius: 0,
+  effects: Object.freeze([Object.freeze({ kind: 'shield_restore', value: 32, durationSec: 2.0 })]),
+  shortDescKo: '합성 실드 +32 + 2초 반사',
   theme: 'shield',
 });
 
@@ -119,9 +146,11 @@ export const STAGE_B_CARD_CATALOG: Readonly<Record<string, CardDefinition>> = Ob
   fireball: FIREBALL_DEF,
   inferno: INFERNO_DEF,
   frost: FROST_DEF,
+  blizzard: BLIZZARD_DEF,
   oil: OIL_DEF,
   tornado: TORNADO_DEF,
   shield_charge: SHIELD_CHARGE_DEF,
+  bastion: BASTION_DEF,
   reflect_barrier: REFLECT_BARRIER_DEF,
   focus: FOCUS_DEF,
   meteor: METEOR_DEF,

@@ -111,6 +111,10 @@ export class BattleHud {
   private routeMapEl!: HTMLElement;
   private shopOverlayEl!: HTMLElement;
   private shopBodyEl!: HTMLElement;
+  private eventOverlayEl!: HTMLElement;
+  private eventTitleEl!: HTMLElement;
+  private eventLoreEl!: HTMLElement;
+  private eventChoicesEl!: HTMLElement;
   private codexOverlayEl!: HTMLElement;
   private codexListEl!: HTMLElement;
   private equipOverlayEl!: HTMLElement;
@@ -499,6 +503,15 @@ export class BattleHud {
         </div>
       </div>
 
+      <!-- Mystery Event Modal (Expansion M2) -->
+      <div class="modal-backdrop" data-el="event-overlay" data-testid="event-overlay" data-hud-interactive="true">
+        <div class="modal-card wide" data-hud-interactive="true">
+          <h3 data-el="event-title">❓ 미지의 제단</h3>
+          <p class="event-lore" data-el="event-lore"></p>
+          <div class="event-choices" data-el="event-choices"></div>
+        </div>
+      </div>
+
       <!-- Discovery Combo Codex Modal (C-10) -->
       <div class="modal-backdrop" data-el="codex-overlay" data-testid="codex-overlay" data-hud-interactive="true">
         <div class="modal-card wide" data-hud-interactive="true">
@@ -578,6 +591,10 @@ export class BattleHud {
     this.routeMapEl = this.query('[data-el="route-map"]');
     this.shopOverlayEl = this.query('[data-el="shop-overlay"]');
     this.shopBodyEl = this.query('[data-el="shop-body"]');
+    this.eventOverlayEl = this.query('[data-el="event-overlay"]');
+    this.eventTitleEl = this.query('[data-el="event-title"]');
+    this.eventLoreEl = this.query('[data-el="event-lore"]');
+    this.eventChoicesEl = this.query('[data-el="event-choices"]');
     this.codexOverlayEl = this.query('[data-el="codex-overlay"]');
     this.codexListEl = this.query('[data-el="codex-list"]');
     this.equipOverlayEl = this.query('[data-el="equip-overlay"]');
@@ -1104,6 +1121,7 @@ export class BattleHud {
     this.rewardOverlayEl.classList.toggle('visible', snap.overlay === 'reward');
     this.routeOverlayEl.classList.toggle('visible', snap.overlay === 'route');
     this.shopOverlayEl.classList.toggle('visible', snap.overlay === 'shop');
+    this.eventOverlayEl.classList.toggle('visible', snap.overlay === 'event');
     this.codexOverlayEl.classList.toggle('visible', snap.overlay === 'codex');
     this.equipOverlayEl.classList.toggle('visible', snap.overlay === 'equipment');
     this.resultOverlayEl.classList.toggle('visible', snap.overlay === 'result');
@@ -1154,9 +1172,37 @@ export class BattleHud {
       if (snap.overlay === 'reward') this.renderRewardModal(snap);
       if (snap.overlay === 'route') this.renderRouteModal(snap);
       if (snap.overlay === 'shop') this.renderShopModal(snap);
+      if (snap.overlay === 'event') this.renderEventModal(snap);
       if (snap.overlay === 'codex') this.renderCodexModal(snap);
       if (snap.overlay === 'equipment') this.renderEquipmentModal(snap);
       if (snap.overlay === 'result') this.renderResultModal(snap);
+    }
+  }
+
+  private renderEventModal(snap: BattleHudSnapshot): void {
+    const evt = snap.activeEvent;
+    if (!evt) return;
+    this.eventTitleEl.textContent = evt.titleKo;
+    this.eventLoreEl.textContent = evt.loreKo;
+    this.eventChoicesEl.innerHTML = '';
+    for (const ch of evt.choices) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'event-choice-btn';
+      btn.dataset.hudInteractive = 'true';
+      btn.dataset.testid = `event-choice-${ch.id}`;
+      const cantAffordGold = Boolean(ch.goldCost && snap.gold < ch.goldCost);
+      const cantAffordHp = Boolean(ch.hpCost && snap.hp <= ch.hpCost);
+      btn.disabled = cantAffordGold || cantAffordHp;
+      btn.innerHTML = `
+        <strong>${ch.labelKo}</strong>
+        <span>${ch.descKo}</span>
+      `;
+      btn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        this.controller.pickEventChoice(ch.id);
+      });
+      this.eventChoicesEl.appendChild(btn);
     }
   }
 
@@ -1215,7 +1261,9 @@ export class BattleHud {
                 ? '🪙'
                 : node.type === 'rest'
                   ? '🔥'
-                  : '⚔️';
+                  : node.type === 'event'
+                    ? '❓'
+                    : '⚔️';
         btn.innerHTML = `
           <span class="route-title">${icon} ${node.nameKo}</span>
           <span class="route-sub">${node.riskLabelKo}</span>

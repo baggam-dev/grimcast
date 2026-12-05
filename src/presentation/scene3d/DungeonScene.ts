@@ -932,9 +932,14 @@ export class DungeonScene {
       }
     } else if (evt.kind === 'effect_hit' && evt.pos) {
       const world = logicalToWorld(evt.pos, this.projection.config);
-      const isHeavy = evt.effectKind === 'meteor' || evt.effectKind === 'inferno';
+      const isHeavy =
+        evt.effectKind === 'meteor' ||
+        evt.effectKind === 'inferno' ||
+        evt.effectKind === 'blizzard';
       const tex =
-        evt.effectKind === 'frost' || evt.effectKind === 'tornado'
+        evt.effectKind === 'frost' ||
+        evt.effectKind === 'blizzard' ||
+        evt.effectKind === 'tornado'
           ? this.windRuneTex
           : evt.effectKind === 'oil'
             ? this.oilRuneTex
@@ -942,13 +947,13 @@ export class DungeonScene {
       const size =
         evt.effectKind === 'meteor'
           ? 4.4
-          : evt.effectKind === 'inferno'
-            ? 3.5
+          : evt.effectKind === 'inferno' || evt.effectKind === 'blizzard'
+            ? 3.6
             : evt.effectKind === 'fireball'
               ? 1.9
               : 1.35;
       const palette =
-        evt.effectKind === 'frost'
+        evt.effectKind === 'frost' || evt.effectKind === 'blizzard'
           ? [0x38bdf8, 0xe0f2fe, 0x0284c7]
           : evt.effectKind === 'tornado'
             ? [0x2dd4bf, 0xccfbf1, 0x14b8a6]

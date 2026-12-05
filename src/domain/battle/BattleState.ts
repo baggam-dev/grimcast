@@ -64,9 +64,11 @@ export interface ScheduledEffect {
     | 'fireball'
     | 'inferno'
     | 'frost'
+    | 'blizzard'
     | 'oil'
     | 'tornado'
     | 'shield_charge'
+    | 'bastion'
     | 'reflect_barrier'
     | 'focus'
     | 'meteor'
@@ -439,7 +441,7 @@ export class BattleState {
         ? METEOR_DELAY_TICKS
         : effectKind === 'fireball'
           ? 6
-          : effectKind === 'inferno'
+          : effectKind === 'inferno' || effectKind === 'blizzard'
             ? 8
             : effectKind === 'frost'
               ? 3
@@ -467,10 +469,16 @@ export class BattleState {
     });
 
     if (validation.isFusion) {
+      const comboId: ComboId =
+        def.id === 'blizzard'
+          ? 'frost_fusion'
+          : def.id === 'bastion'
+            ? 'shield_fusion'
+            : 'fireball_fusion';
       this.tickEvents.push({
         kind: 'combo_triggered',
         tick: this.currentTick,
-        comboId: 'fireball_fusion',
+        comboId,
         pos: resolvedPos,
       });
     }
@@ -482,12 +490,16 @@ export class BattleState {
         return 'inferno';
       case 'frost':
         return 'frost';
+      case 'blizzard':
+        return 'blizzard';
       case 'oil':
         return 'oil';
       case 'tornado':
         return 'tornado';
       case 'shield_charge':
         return 'shield_charge';
+      case 'bastion':
+        return 'bastion';
       case 'reflect_barrier':
         return 'reflect_barrier';
       case 'focus':
@@ -734,6 +746,58 @@ export class BattleState {
           pos: effect.fallbackPos,
           damage: 0,
           splashHits: 0,
+          shieldRestored: 0,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'bastion') {
+        this.reflectWindowTicks = Math.max(this.reflectWindowTicks, Math.round(2.0 * TICK_RATE));
+        const restored = restorePlayerShield(
+          this.vitals,
+          Math.max(12, 32 + this.stats.shieldRestoreBonus),
+          this.stats.shieldCap,
+        );
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'bastion',
+          enemyId: null,
+          pos: null,
+          damage: 0,
+          splashHits: 0,
+          shieldRestored: restored,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'blizzard' && effect.fallbackPos) {
+        const radius = Math.max(0.26, 0.46 + radiusBonus + this.stats.fusionRadiusBonus);
+        const dmg = Math.max(1, 24 + sp + this.stats.fusionDamageBonus);
+        let totalDamage = 0;
+        let hitCount = 0;
+        for (const enemy of this.enemies) {
+          if (!enemy.alive) continue;
+          if (logicalGroundDistance(effect.fallbackPos, { x: enemy.x, d: enemy.d }) <= radius) {
+            const res = applyDamageToEnemy(enemy, dmg, { isDirectProjectile: false });
+            totalDamage += res.dealt;
+            this.totalDamageDealt += res.dealt;
+            hitCount += 1;
+            if (res.killed) {
+              this.onEnemyKilled(enemy);
+            } else {
+              applySlowToEnemy(enemy, 0.65, Math.round(5.0 * TICK_RATE));
+            }
+          }
+        }
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'blizzard',
+          enemyId: null,
+          pos: effect.fallbackPos,
+          damage: totalDamage,
+          splashHits: hitCount,
           shieldRestored: 0,
         });
         continue;

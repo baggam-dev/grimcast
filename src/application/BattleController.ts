@@ -31,6 +31,7 @@ import {
   RunState,
   STAGE_C_ROUTE_GRAPH,
   type ComboId,
+  type MysteryEvent,
   type RewardOption,
   type RouteNode,
   type RunTelemetryTotals,
@@ -73,6 +74,7 @@ export type OverlayMode =
   | 'reward'
   | 'route'
   | 'shop'
+  | 'event'
   | 'codex'
   | 'equipment'
   | 'result';
@@ -135,6 +137,7 @@ export interface BattleHudSnapshot {
   readonly computedStats: ComputedPlayerStats;
   readonly canSwapEquipment: boolean;
   readonly activeRewards: readonly RewardOption[];
+  readonly activeEvent: MysteryEvent | null;
   readonly activeShopItems: readonly ShopItem[];
   readonly activeShopEquipment: readonly ShopEquipmentItem[];
   readonly activeShopArtifact: ShopArtifactItem | null;
@@ -316,6 +319,7 @@ export class BattleController {
       computedStats,
       canSwapEquipment: this.battle.roomStatus !== 'active',
       activeRewards: this.run.activeRewards,
+      activeEvent: this.run.activeEvent,
       activeShopItems: this.run.activeShopItems,
       activeShopEquipment: this.run.activeShopEquipment,
       activeShopArtifact: this.run.activeShopArtifact,
@@ -809,7 +813,31 @@ export class BattleController {
       return;
     }
 
+    if (node.type === 'event') {
+      this.clock.setPaused(true);
+      this.overlay = 'event';
+      this.sound.playSelect();
+      this.statusMessage = `❓ ${node.nameKo} — 선택지를 고르세요`;
+      this.emitSnapshot();
+      return;
+    }
+
     this.startBattleForCurrentNode();
+    this.emitSnapshot();
+  }
+
+  pickEventChoice(choiceId: string): void {
+    const res = this.run.resolveEventChoice(choiceId);
+    if (!res.ok) {
+      this.statusMessage = res.messageKo;
+      this.emitSnapshot();
+      return;
+    }
+    this.battle.vitals.hp = this.run.hp;
+    this.sound.playHeal();
+    this.overlay = 'route';
+    this.persistAtSafeBoundary('route');
+    this.statusMessage = `💾 ${res.messageKo}`;
     this.emitSnapshot();
   }
 

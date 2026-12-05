@@ -28,7 +28,7 @@ import {
 } from '../enemies/EnemyStateMachine.ts';
 import { SeededRng } from './SeededRng.ts';
 
-export type RouteNodeType = 'combat' | 'elite' | 'shop' | 'rest' | 'boss';
+export type RouteNodeType = 'combat' | 'elite' | 'shop' | 'rest' | 'event' | 'boss';
 
 export interface RouteNode {
   readonly id: string;
@@ -41,7 +41,12 @@ export interface RouteNode {
   readonly nextNodeIds: readonly string[];
 }
 
-export type ComboId = 'oil_ignition' | 'fireball_fusion' | 'projectile_reflect';
+export type ComboId =
+  | 'oil_ignition'
+  | 'fireball_fusion'
+  | 'frost_fusion'
+  | 'shield_fusion'
+  | 'projectile_reflect';
 
 export interface ComboCodexEntry {
   readonly id: ComboId;
@@ -60,12 +65,110 @@ export const COMBO_CODEX_CATALOG: Readonly<Record<ComboId, ComboCodexEntry>> = O
     titleKo: '화염구 합성 → 인페르노',
     ruleKo: '손패 위치와 무관하게 화염구 2장을 함께 선택하면 광역 화염 주문 인페르노(비용 4)로 시전합니다.',
   },
+  frost_fusion: {
+    id: 'frost_fusion',
+    titleKo: '서리 합성 → 빙하 폭풍',
+    ruleKo: '서리 2장을 함께 선택하면 넓은 범위의 적에게 24 피해와 5초 강한 빙결 둔화를 거는 빙하 폭풍(비용 4)을 시전합니다.',
+  },
+  shield_fusion: {
+    id: 'shield_fusion',
+    titleKo: '실드 합성 → 성채 결계',
+    ruleKo: '실드 충전 2장을 함께 선택하면 실드 +32 회복과 2초 투사체 반사 장막을 전개하는 성채 결계(비용 5)를 시전합니다.',
+  },
   projectile_reflect: {
     id: 'projectile_reflect',
     titleKo: '투사체 반사',
     ruleKo: '반사 장막 활성화 중 원거리 투사체를 받아내면 발사한 적에게 역추적 피해를 되돌려줍니다.',
   },
 });
+
+export interface MysteryEventChoice {
+  readonly id: string;
+  readonly labelKo: string;
+  readonly descKo: string;
+  readonly goldCost?: number;
+  readonly hpCost?: number;
+}
+
+export interface MysteryEvent {
+  readonly id: 'blood_altar' | 'arcane_mirror' | 'ancient_forge';
+  readonly titleKo: string;
+  readonly loreKo: string;
+  readonly choices: readonly MysteryEventChoice[];
+}
+
+export const MYSTERY_EVENT_CATALOG: readonly MysteryEvent[] = Object.freeze([
+  {
+    id: 'blood_altar',
+    titleKo: '🩸 피의 제단',
+    loreKo: '어두운 석실 한가운데 붉은 룬이 맥동하는 제단이 놓여 있습니다. 피의 대가를 치르면 강력한 보물이 응답합니다.',
+    choices: [
+      {
+        id: 'sacrifice',
+        labelKo: '피의 제물 바치기',
+        descKo: 'HP -18 → +95G 및 미보유 장비 1종 획득',
+        hpCost: 18,
+      },
+      {
+        id: 'pray',
+        labelKo: '조용히 기도하기',
+        descKo: '무료 · HP +20 회복',
+      },
+      {
+        id: 'leave',
+        labelKo: '제단 주변만 수색',
+        descKo: '안전 · +15G 획득',
+      },
+    ],
+  },
+  {
+    id: 'arcane_mirror',
+    titleKo: '🪞 비전의 거울',
+    loreKo: '은빛 마력이 일렁이는 고대 거울이 당신의 마도서를 비춥니다. 주문을 복제하거나 불필요한 주문을 지울 수 있습니다.',
+    choices: [
+      {
+        id: 'duplicate',
+        labelKo: '거울에 주문 복제',
+        descKo: '25G → 보유 카드 1장 복제 (합성 확률↑)',
+        goldCost: 25,
+      },
+      {
+        id: 'purge',
+        labelKo: '불순한 주문 정화',
+        descKo: '무료 · 무작위 카드 1장 영구 제거 (덱 압축)',
+      },
+      {
+        id: 'shatter',
+        labelKo: '거울을 깨뜨려 유물 회수',
+        descKo: 'HP -10 → 미보유 아티팩트 1개 획득 (보유 시 +80G)',
+        hpCost: 10,
+      },
+    ],
+  },
+  {
+    id: 'ancient_forge',
+    titleKo: '⚒️ 고대의 모루',
+    loreKo: '식지 않은 청록 불꽃이 타오르는 마법 모루를 발견했습니다. 장비나 고급 주문을 연성할 수 있습니다.',
+    choices: [
+      {
+        id: 'forge_gear',
+        labelKo: '장비 단련하기',
+        descKo: '35G → 미보유 고급 장비 1종 획득',
+        goldCost: 35,
+      },
+      {
+        id: 'transmute_card',
+        labelKo: '고급 주문 연성',
+        descKo: '무료 · 메테오 / 집중 / 치유의 빛 중 1장 획득',
+      },
+      {
+        id: 'rest_forge',
+        labelKo: '모루 곁에서 휴식',
+        descKo: '무료 · HP +25 회복',
+      },
+    ],
+  },
+]);
 
 export const STAGE_C_ROUTE_GRAPH: readonly RouteNode[] = [
   {
@@ -76,7 +179,7 @@ export const STAGE_C_ROUTE_GRAPH: readonly RouteNode[] = [
     riskLabelKo: '일반 전투',
     rewardGold: 40,
     waveKey: 'room_1',
-    nextNodeIds: ['room_2a', 'shop_2b'],
+    nextNodeIds: ['room_2a', 'shop_2b', 'event_2c'],
   },
   {
     id: 'room_2a',
@@ -98,6 +201,15 @@ export const STAGE_C_ROUTE_GRAPH: readonly RouteNode[] = [
     nextNodeIds: ['room_3', 'elite_3a'],
   },
   {
+    id: 'event_2c',
+    tier: 2,
+    nameKo: '잊혀진 성소',
+    type: 'event',
+    riskLabelKo: '무작위 이벤트',
+    rewardGold: 0,
+    nextNodeIds: ['room_3', 'elite_3a'],
+  },
+  {
     id: 'room_3',
     tier: 3,
     nameKo: '마법사의 회랑',
@@ -105,7 +217,7 @@ export const STAGE_C_ROUTE_GRAPH: readonly RouteNode[] = [
     riskLabelKo: '위험 · 방패병+마법사',
     rewardGold: 60,
     waveKey: 'room_3',
-    nextNodeIds: ['shop_4a', 'rest_4b'],
+    nextNodeIds: ['shop_4a', 'rest_4b', 'event_4c'],
   },
   {
     id: 'elite_3a',
@@ -115,7 +227,7 @@ export const STAGE_C_ROUTE_GRAPH: readonly RouteNode[] = [
     riskLabelKo: '정예 · 아티팩트 보상',
     rewardGold: 85,
     waveKey: 'elite_3a',
-    nextNodeIds: ['shop_4a', 'rest_4b'],
+    nextNodeIds: ['shop_4a', 'rest_4b', 'event_4c'],
   },
   {
     id: 'shop_4a',
@@ -132,6 +244,15 @@ export const STAGE_C_ROUTE_GRAPH: readonly RouteNode[] = [
     nameKo: '모닥불 정비소',
     type: 'rest',
     riskLabelKo: 'HP +30 회복',
+    rewardGold: 0,
+    nextNodeIds: ['room_5a', 'elite_5b'],
+  },
+  {
+    id: 'event_4c',
+    tier: 4,
+    nameKo: '미지의 제단',
+    type: 'event',
+    riskLabelKo: '무작위 이벤트',
     rewardGold: 0,
     nextNodeIds: ['room_5a', 'elite_5b'],
   },
@@ -260,6 +381,7 @@ export class RunState {
   };
 
   public activeRewards: RewardOption[] = [];
+  public activeEvent: MysteryEvent | null = null;
   public activeShopItems: ShopItem[] = [];
   public activeShopEquipment: ShopEquipmentItem[] = [];
   public activeShopArtifact: ShopArtifactItem | null = null;
@@ -403,8 +525,118 @@ export class RunState {
       if (!this.clearedNodeIds.includes(target.id)) {
         this.clearedNodeIds.push(target.id);
       }
+    } else if (target.type === 'event') {
+      const idx = Math.floor(this.rng.next() * MYSTERY_EVENT_CATALOG.length);
+      this.activeEvent = MYSTERY_EVENT_CATALOG[idx] ?? MYSTERY_EVENT_CATALOG[0];
+      if (!this.clearedNodeIds.includes(target.id)) {
+        this.clearedNodeIds.push(target.id);
+      }
     }
     return target;
+  }
+
+  resolveEventChoice(choiceId: string): { ok: boolean; messageKo: string } {
+    const evt = this.activeEvent;
+    if (!evt) return { ok: false, messageKo: '진행 중인 이벤트가 없습니다' };
+    const choice = evt.choices.find((c) => c.id === choiceId);
+    if (!choice) return { ok: false, messageKo: '알 수 없는 선택지입니다' };
+
+    if (choice.goldCost && this.gold < choice.goldCost) {
+      return { ok: false, messageKo: `골드가 부족합니다 (필요 ${choice.goldCost}G)` };
+    }
+    if (choice.hpCost && this.hp <= choice.hpCost) {
+      return { ok: false, messageKo: `HP가 부족합니다 (필요 HP ${choice.hpCost + 1}+)` };
+    }
+
+    if (choice.goldCost) this.gold -= choice.goldCost;
+    if (choice.hpCost) this.hp = Math.max(1, this.hp - choice.hpCost);
+
+    const grantRandomEquipment = (): string | null => {
+      const owned = new Set<string>([
+        ...this.inventoryEquipmentIds,
+        ...Object.values(this.equipped).filter((id): id is string => id !== null),
+      ]);
+      const pool = SHOP_EQUIPMENT_POOL.filter((id) => !owned.has(id));
+      if (pool.length === 0) return null;
+      this.rng.shuffle(pool);
+      const picked = pool[0];
+      this.inventoryEquipmentIds.push(picked);
+      return EQUIPMENT_CATALOG[picked]?.nameKo ?? picked;
+    };
+
+    let messageKo = '이벤트를 마쳤습니다.';
+    if (evt.id === 'blood_altar') {
+      if (choiceId === 'sacrifice') {
+        this.gold += 95;
+        const eqName = grantRandomEquipment();
+        messageKo = eqName
+          ? `🩸 제단의 축복! +95G & 장비 [${eqName}] 획득`
+          : '🩸 제단의 축복! +95G 획득';
+      } else if (choiceId === 'pray') {
+        const before = this.hp;
+        this.hp = Math.min(this.maxHp, this.hp + 20);
+        messageKo = `✨ 기도로 HP +${this.hp - before} 회복`;
+      } else {
+        this.gold += 15;
+        messageKo = '🪙 제단 주변에서 15G를 발견했습니다';
+      }
+    } else if (evt.id === 'arcane_mirror') {
+      if (choiceId === 'duplicate') {
+        const pool = this.deckDefinitionIds.length > 0 ? [...this.deckDefinitionIds] : ['fireball'];
+        this.rng.shuffle(pool);
+        const dup = pool[0];
+        this.deckDefinitionIds.push(dup);
+        messageKo = `🪞 비전의 거울이 [${dup}] 주문 1장을 복제했습니다!`;
+      } else if (choiceId === 'purge') {
+        if (this.deckDefinitionIds.length > 5) {
+          const idx = Math.floor(this.rng.next() * this.deckDefinitionIds.length);
+          this.deckDefinitionIds.splice(idx, 1);
+          messageKo = '🪞 불순한 주문 1장을 영구 제거해 덱을 압축했습니다';
+        } else {
+          this.gold += 20;
+          messageKo = '🪞 덱이 이미 최소 크기(5장)라 대신 +20G를 얻었습니다';
+        }
+      } else {
+        const unowned = SHOP_ARTIFACT_POOL.filter((id) => !this.ownedArtifactIds.includes(id));
+        if (unowned.length > 0) {
+          this.rng.shuffle(unowned);
+          const artId = unowned[0];
+          this.ownedArtifactIds.push(artId);
+          messageKo = `✨ 유물 [${ARTIFACT_CATALOG[artId].nameKo}] 획득!`;
+        } else {
+          this.gold += 80;
+          messageKo = '🪙 거울 파편 속에서 +80G를 회수했습니다';
+        }
+      }
+    } else if (evt.id === 'ancient_forge') {
+      if (choiceId === 'forge_gear') {
+        const eqName = grantRandomEquipment();
+        if (eqName) {
+          messageKo = `⚒️ 모루에서 장비 [${eqName}] 단련 완료!`;
+        } else {
+          this.gold += 55;
+          messageKo = '⚒️ 모든 장비를 보유 중이라 대신 +55G를 얻었습니다';
+        }
+      } else if (choiceId === 'transmute_card') {
+        const rarePool = ['meteor', 'focus', 'heal'];
+        this.rng.shuffle(rarePool);
+        const cardId = rarePool[0];
+        this.deckDefinitionIds.push(cardId);
+        const nameMap: Record<string, string> = {
+          meteor: '메테오',
+          focus: '집중',
+          heal: '치유의 빛',
+        };
+        messageKo = `⚒️ 고급 주문 [${nameMap[cardId] ?? cardId}] 연성 완료!`;
+      } else {
+        const before = this.hp;
+        this.hp = Math.min(this.maxHp, this.hp + 25);
+        messageKo = `🔥 모루 곁에서 HP +${this.hp - before} 회복`;
+      }
+    }
+
+    this.activeEvent = null;
+    return { ok: true, messageKo };
   }
 
   generateShopInventory(): void {

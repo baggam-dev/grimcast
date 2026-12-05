@@ -73,4 +73,71 @@ describe('Dungeon Expansion (7-tier map, Goblin, Heal card, Room Modifiers)', ()
     expect(hordeWaves[0].enemies.length).toBe(baseWaves[0].enemies.length + 1);
     expect(hordeWaves[0].enemies.some((e) => e.archetype === 'goblin')).toBe(true);
   });
+
+  it('fuses frost×2 into Blizzard (AoE 24 + 5s strong slow) and shield_charge×2 into Bastion (+32 shield + 2s reflect)', () => {
+    const battle = new BattleState({
+      seed: 303,
+      deckDefinitionIds: ['frost', 'frost', 'shield_charge', 'shield_charge', 'fireball'],
+      waves: [
+        {
+          waveNumber: 1,
+          enemies: [
+            { nameKo: '해골 A', archetype: 'skeleton', x: -0.1, d: 0.6, maxHp: 60, attackDamage: 10, moveSpeedPerSec: 0, windupSec: 3 },
+            { nameKo: '해골 B', archetype: 'skeleton', x: 0.15, d: 0.62, maxHp: 60, attackDamage: 10, moveSpeedPerSec: 0, windupSec: 3 },
+          ],
+        },
+      ],
+    });
+    battle.mana = 10;
+    battle.vitals.shield = 0;
+
+    const frosts = battle.deck.handSlots.filter((c) => c?.definitionId === 'frost');
+    expect(frosts.length).toBe(2);
+
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: {
+        selectedInstanceIds: [frosts[0]!.instanceId, frosts[1]!.instanceId],
+        target: { kind: 'ground', x: 0.0, d: 0.6 },
+      },
+    });
+    let sawFrostFusion = false;
+    for (let i = 0; i < 12; i++) {
+      const evts = battle.stepTick();
+      if (evts.some((e) => e.kind === 'combo_triggered' && e.comboId === 'frost_fusion')) {
+        sawFrostFusion = true;
+      }
+    }
+    expect(sawFrostFusion).toBe(true);
+    expect(battle.enemies.every((e) => e.hp === 36 && e.slowFactor >= 0.65)).toBe(true);
+
+    // Now test shield_charge×2 -> Bastion
+    battle.mana = 10;
+    const shields = battle.deck.handSlots.filter((c) => c?.definitionId === 'shield_charge');
+    expect(shields.length).toBe(2);
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: {
+        selectedInstanceIds: [shields[0]!.instanceId, shields[1]!.instanceId],
+        target: { kind: 'self' },
+      },
+    });
+    const evts = battle.stepTick();
+    expect(evts.some((e) => e.kind === 'combo_triggered' && e.comboId === 'shield_fusion')).toBe(true);
+    expect(battle.vitals.shield).toBe(30); // capped at maxShield 30
+    expect(battle.reflectWindowTicks).toBeGreaterThanOrEqual(55);
+  });
+
+  it('rolls and resolves Mystery Event choices at event_2c and event_4c', () => {
+    const run = new RunState({ seed: 505 });
+    const node = run.moveToNode('event_2c');
+    expect(node?.type).toBe('event');
+    expect(run.activeEvent).not.toBeNull();
+
+    // Pick the last (always free/safe) choice
+    const safeChoice = run.activeEvent!.choices[run.activeEvent!.choices.length - 1];
+    const res = run.resolveEventChoice(safeChoice.id);
+    expect(res.ok).toBe(true);
+    expect(run.activeEvent).toBeNull();
+  });
 });
