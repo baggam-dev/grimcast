@@ -4,6 +4,7 @@ import type {
 } from '../../application/BattleController.ts';
 import type { BattleEvent } from '../../domain/battle/BattleState.ts';
 import type { CardDefinition } from '../../domain/cards/types.ts';
+import { ROOM_MODIFIER_META } from '../../domain/enemies/EnemyStateMachine.ts';
 import type {
   BalanceConfig,
   StartShieldMode,
@@ -973,11 +974,13 @@ export class BattleHud {
         : '';
     this.equipStripEl.innerHTML = `${slotIcons}${artIcons}${spBadge}`;
 
+    const modLabel =
+      snap.roomModifier !== 'none' ? ` · ${ROOM_MODIFIER_META[snap.roomModifier].labelKo}` : '';
     this.roomBannerEl.textContent = snap.isBossRoom
       ? `👑 보스전 · ${snap.roomNameKo}`
       : snap.isEliteRoom
-        ? `🔥 정예 · ${snap.roomNameKo} · WAVE ${snap.waveNumber} / ${snap.totalWaves}`
-        : `${snap.roomNameKo} · WAVE ${snap.waveNumber} / ${snap.totalWaves}`;
+        ? `🔥 정예 · ${snap.roomNameKo}${modLabel} · WAVE ${snap.waveNumber}/${snap.totalWaves}`
+        : `${snap.roomNameKo}${modLabel} · WAVE ${snap.waveNumber}/${snap.totalWaves}`;
     this.promptEl.textContent = snap.statusMessage;
 
     const showBuffBanner = snap.reflectWindowSec > 0 || snap.focusBuffSec > 0;
@@ -1169,7 +1172,7 @@ export class BattleHud {
       btn.dataset.testid = `reward-${opt.id}`;
       btn.innerHTML = `
         <span class="reward-badge">${opt.labelKo}</span>
-        <div class="card-icon">${getCardSvg(def.theme)}</div>
+        <div class="card-icon">${getCardSvg(def.theme, def.id)}</div>
         <strong>${def.nameKo} (마나 ${def.manaCost})</strong>
         <span class="reward-desc">${def.shortDescKo}</span>
       `;
@@ -1183,7 +1186,7 @@ export class BattleHud {
 
   private renderRouteModal(snap: BattleHudSnapshot): void {
     this.routeMapEl.innerHTML = '';
-    const tiers = [1, 2, 3, 4, 5];
+    const tiers = [1, 2, 3, 4, 5, 6, 7];
     for (const tier of tiers) {
       const col = document.createElement('div');
       col.className = 'route-tier';
@@ -1192,6 +1195,11 @@ export class BattleHud {
         const isCurrent = node.id === snap.currentNodeId;
         const isCleared = snap.clearedNodeIds.includes(node.id);
         const isAvailable = snap.availableNextNodeIds.includes(node.id);
+        const modId = snap.nodeModifiers[node.id] ?? 'none';
+        const modBadge =
+          modId !== 'none'
+            ? `<span class="route-mod-pill">${ROOM_MODIFIER_META[modId].labelKo}</span>`
+            : '';
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `route-node type-${node.type} ${isCurrent ? 'current' : ''} ${isCleared ? 'cleared' : ''} ${isAvailable ? 'available' : ''}`;
@@ -1211,6 +1219,7 @@ export class BattleHud {
         btn.innerHTML = `
           <span class="route-title">${icon} ${node.nameKo}</span>
           <span class="route-sub">${node.riskLabelKo}</span>
+          ${modBadge}
         `;
         if (isAvailable) {
           btn.addEventListener('pointerdown', (e) => {

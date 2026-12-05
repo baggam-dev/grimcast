@@ -672,4 +672,61 @@ export function createBrazierFlameTexture(): THREE.CanvasTexture {
   return finalizePixelTexture(canvas);
 }
 
+/**
+ * Crisp 32x40 pixel-art Goblin Raider (agile flanker with pointed ears, hood, and curved dagger).
+ */
+export function createGoblinSpriteTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(32, 40);
+  ctx.clearRect(0, 0, 32, 40);
+  const px = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Dark outline silhouette (shorter crouched posture)
+  px(10, 8, 12, 9, '#090b12');
+  px(8, 17, 16, 16, '#090b12');
+  px(9, 33, 5, 6, '#090b12');
+  px(18, 33, 5, 6, '#090b12');
+
+  // Pointed green goblin ears sticking out left & right
+  px(6, 11, 4, 3, '#22c55e');
+  px(7, 12, 3, 1, '#4ade80');
+  px(22, 11, 4, 3, '#22c55e');
+  px(22, 12, 3, 1, '#4ade80');
+
+  // Hooded head & fierce glowing yellow eyes
+  px(11, 9, 10, 7, '#166534');
+  px(12, 10, 8, 6, '#22c55e');
+  px(11, 8, 10, 3, '#3f2e1f'); // leather hood top
+  px(13, 12, 2, 2, '#facc15');
+  px(17, 12, 2, 2, '#facc15');
+  px(14, 15, 4, 1, '#090b12'); // grin
+
+  // Tattered dark-leather vest & crimson scarf
+  px(10, 17, 12, 3, '#991b1b'); // scarf
+  px(10, 20, 12, 11, '#3f2e1f');
+  px(12, 21, 8, 9, '#573d29');
+  px(10, 25, 12, 2, '#c89b44'); // belt buckle
+
+  // Legs & boots
+  px(10, 31, 4, 7, '#166534');
+  px(18, 31, 4, 7, '#166534');
+  px(9, 36, 5, 3, '#292524');
+  px(18, 36, 5, 3, '#292524');
+
+  // Curved steel dagger raised on left
+  px(5, 19, 4, 3, '#22c55e');
+  px(3, 12, 2, 8, '#cbd5e1');
+  px(4, 10, 2, 3, '#f8fafc');
+  px(3, 20, 4, 2, '#b45309'); // hilt
+
+  // Off-hand dagger on right
+  px(23, 21, 4, 3, '#22c55e');
+  px(26, 16, 2, 7, '#94a3b8');
+  px(25, 22, 3, 2, '#b45309');
+
+  return finalizePixelTexture(canvas);
+}
+
 

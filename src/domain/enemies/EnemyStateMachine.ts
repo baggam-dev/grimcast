@@ -1,7 +1,44 @@
 import type { PickableEnemy } from '../spatial/BattleProjectionMath.ts';
+import { SeededRng } from '../run/SeededRng.ts';
 
 export type EnemyPhase = 'approaching' | 'winding_up' | 'recovering' | 'dead';
-export type EnemyArchetype = 'skeleton' | 'shieldbearer' | 'mage' | 'boss';
+export type EnemyArchetype = 'skeleton' | 'goblin' | 'shieldbearer' | 'mage' | 'boss';
+
+export type RoomModifierId = 'none' | 'oil_spill' | 'mana_surge' | 'horde_ambush';
+
+export interface RoomModifierMeta {
+  readonly id: RoomModifierId;
+  readonly labelKo: string;
+  readonly shortDescKo: string;
+  readonly bonusGold: number;
+}
+
+export const ROOM_MODIFIER_META: Readonly<Record<RoomModifierId, RoomModifierMeta>> = Object.freeze({
+  none: {
+    id: 'none',
+    labelKo: '',
+    shortDescKo: '표준 전투',
+    bonusGold: 0,
+  },
+  oil_spill: {
+    id: 'oil_spill',
+    labelKo: '🛢 기름 유출',
+    shortDescKo: '전장에 기름 장판 2개 미리 배치',
+    bonusGold: 10,
+  },
+  mana_surge: {
+    id: 'mana_surge',
+    labelKo: '⚡ 마나 과충전',
+    shortDescKo: '마나 재생 +0.35/s · 적 공격력 +2',
+    bonusGold: 15,
+  },
+  horde_ambush: {
+    id: 'horde_ambush',
+    labelKo: '💀 대군 매복',
+    shortDescKo: '웨이브 적 증원 +1 · 골드 +20G',
+    bonusGold: 20,
+  },
+});
 
 export interface EnemyEntity extends PickableEnemy {
   readonly id: number;
@@ -83,7 +120,7 @@ export const STAGE_C_ROOM_WAVES: Readonly<Record<string, readonly WaveDefinition
       waveNumber: 1,
       enemies: [
         { nameKo: '해골 병사 A', archetype: 'skeleton', x: -0.34, d: 0.72, maxHp: 34, attackDamage: 10, moveSpeedPerSec: 0.13, windupSec: 2.4 },
-        { nameKo: '해골 병사 B', archetype: 'skeleton', x: 0.24, d: 0.88, maxHp: 34, attackDamage: 10, moveSpeedPerSec: 0.12, windupSec: 2.6 },
+        { nameKo: '고블린 습격병', archetype: 'goblin', x: 0.24, d: 0.86, maxHp: 24, attackDamage: 9, moveSpeedPerSec: 0.165, windupSec: 2.1 },
         { nameKo: '심연 마법사', archetype: 'mage', x: 0.52, d: 0.95, maxHp: 30, attackDamage: 12, moveSpeedPerSec: 0.09, windupSec: 2.8 },
       ],
     },
@@ -91,7 +128,7 @@ export const STAGE_C_ROOM_WAVES: Readonly<Record<string, readonly WaveDefinition
       waveNumber: 2,
       enemies: [
         { nameKo: '해골 돌격병', archetype: 'skeleton', x: -0.08, d: 0.68, maxHp: 38, attackDamage: 11, moveSpeedPerSec: 0.135, windupSec: 2.3 },
-        { nameKo: '해골 측면병', archetype: 'skeleton', x: -0.54, d: 0.84, maxHp: 34, attackDamage: 10, moveSpeedPerSec: 0.125, windupSec: 2.6 },
+        { nameKo: '고블린 척후병', archetype: 'goblin', x: -0.54, d: 0.84, maxHp: 24, attackDamage: 9, moveSpeedPerSec: 0.165, windupSec: 2.0 },
         { nameKo: '심연 마법사', archetype: 'mage', x: 0.46, d: 0.92, maxHp: 32, attackDamage: 13, moveSpeedPerSec: 0.09, windupSec: 2.7 },
       ],
     },
@@ -100,16 +137,18 @@ export const STAGE_C_ROOM_WAVES: Readonly<Record<string, readonly WaveDefinition
     {
       waveNumber: 1,
       enemies: [
-        { nameKo: '기름 창고 해골 A', archetype: 'skeleton', x: -0.4, d: 0.74, maxHp: 36, attackDamage: 10, moveSpeedPerSec: 0.13, windupSec: 2.4 },
-        { nameKo: '기름 창고 해골 B', archetype: 'skeleton', x: 0.0, d: 0.80, maxHp: 36, attackDamage: 10, moveSpeedPerSec: 0.13, windupSec: 2.5 },
-        { nameKo: '기름 창고 해골 C', archetype: 'skeleton', x: 0.42, d: 0.86, maxHp: 36, attackDamage: 10, moveSpeedPerSec: 0.125, windupSec: 2.6 },
+        { nameKo: '기름 창고 해골 A', archetype: 'skeleton', x: -0.45, d: 0.74, maxHp: 36, attackDamage: 10, moveSpeedPerSec: 0.13, windupSec: 2.4 },
+        { nameKo: '고블린 화약병', archetype: 'goblin', x: -0.08, d: 0.80, maxHp: 26, attackDamage: 10, moveSpeedPerSec: 0.165, windupSec: 2.0 },
+        { nameKo: '기름 창고 해골 B', archetype: 'skeleton', x: 0.30, d: 0.84, maxHp: 36, attackDamage: 10, moveSpeedPerSec: 0.125, windupSec: 2.5 },
+        { nameKo: '고블린 척후병', archetype: 'goblin', x: 0.58, d: 0.94, maxHp: 25, attackDamage: 9, moveSpeedPerSec: 0.165, windupSec: 2.2 },
       ],
     },
     {
       waveNumber: 2,
       enemies: [
-        { nameKo: '해골 선봉병', archetype: 'skeleton', x: -0.22, d: 0.68, maxHp: 42, attackDamage: 12, moveSpeedPerSec: 0.135, windupSec: 2.3 },
-        { nameKo: '해골 병사', archetype: 'skeleton', x: 0.28, d: 0.78, maxHp: 36, attackDamage: 11, moveSpeedPerSec: 0.13, windupSec: 2.5 },
+        { nameKo: '해골 선봉병', archetype: 'skeleton', x: -0.26, d: 0.68, maxHp: 42, attackDamage: 12, moveSpeedPerSec: 0.135, windupSec: 2.3 },
+        { nameKo: '고블린 습격병', archetype: 'goblin', x: 0.18, d: 0.76, maxHp: 26, attackDamage: 10, moveSpeedPerSec: 0.17, windupSec: 2.0 },
+        { nameKo: '해골 병사', archetype: 'skeleton', x: 0.48, d: 0.84, maxHp: 36, attackDamage: 11, moveSpeedPerSec: 0.13, windupSec: 2.5 },
         { nameKo: '심연 마법사', archetype: 'mage', x: -0.52, d: 0.94, maxHp: 32, attackDamage: 13, moveSpeedPerSec: 0.09, windupSec: 2.7 },
       ],
     },
@@ -119,7 +158,8 @@ export const STAGE_C_ROOM_WAVES: Readonly<Record<string, readonly WaveDefinition
       waveNumber: 1,
       enemies: [
         { nameKo: '해골 호위병', archetype: 'skeleton', x: 0.0, d: 0.68, maxHp: 44, attackDamage: 12, moveSpeedPerSec: 0.13, windupSec: 2.4 },
-        { nameKo: '심연 마법사 A', archetype: 'mage', x: -0.48, d: 0.92, maxHp: 34, attackDamage: 13, moveSpeedPerSec: 0.09, windupSec: 2.7 },
+        { nameKo: '고블린 측면병', archetype: 'goblin', x: -0.60, d: 0.82, maxHp: 26, attackDamage: 10, moveSpeedPerSec: 0.17, windupSec: 2.0 },
+        { nameKo: '심연 마법사 A', archetype: 'mage', x: -0.36, d: 0.92, maxHp: 34, attackDamage: 13, moveSpeedPerSec: 0.09, windupSec: 2.7 },
         { nameKo: '심연 마법사 B', archetype: 'mage', x: 0.48, d: 0.95, maxHp: 34, attackDamage: 13, moveSpeedPerSec: 0.09, windupSec: 3.0 },
       ],
     },
@@ -127,8 +167,9 @@ export const STAGE_C_ROOM_WAVES: Readonly<Record<string, readonly WaveDefinition
       waveNumber: 2,
       enemies: [
         { nameKo: '철벽 방패병', archetype: 'shieldbearer', x: 0.0, d: 0.72, maxHp: 68, attackDamage: 14, moveSpeedPerSec: 0.095, windupSec: 2.8 },
-        { nameKo: '해골 돌격병', archetype: 'skeleton', x: -0.42, d: 0.80, maxHp: 38, attackDamage: 12, moveSpeedPerSec: 0.135, windupSec: 2.4 },
-        { nameKo: '심연 마법사', archetype: 'mage', x: 0.32, d: 0.96, maxHp: 36, attackDamage: 14, moveSpeedPerSec: 0.09, windupSec: 2.6 },
+        { nameKo: '해골 돌격병', archetype: 'skeleton', x: -0.44, d: 0.80, maxHp: 38, attackDamage: 12, moveSpeedPerSec: 0.135, windupSec: 2.4 },
+        { nameKo: '고블린 습격병', archetype: 'goblin', x: 0.46, d: 0.86, maxHp: 28, attackDamage: 11, moveSpeedPerSec: 0.17, windupSec: 2.0 },
+        { nameKo: '심연 마법사', archetype: 'mage', x: 0.24, d: 0.96, maxHp: 36, attackDamage: 14, moveSpeedPerSec: 0.09, windupSec: 2.6 },
       ],
     },
   ],
@@ -137,8 +178,9 @@ export const STAGE_C_ROOM_WAVES: Readonly<Record<string, readonly WaveDefinition
       waveNumber: 1,
       enemies: [
         { nameKo: '정예 철벽 방패병', archetype: 'shieldbearer', x: -0.18, d: 0.70, maxHp: 76, attackDamage: 15, moveSpeedPerSec: 0.095, windupSec: 2.7 },
-        { nameKo: '정예 해골 돌격병', archetype: 'skeleton', x: 0.42, d: 0.78, maxHp: 44, attackDamage: 13, moveSpeedPerSec: 0.135, windupSec: 2.4 },
-        { nameKo: '정예 심연 마법사', archetype: 'mage', x: -0.20, d: 0.94, maxHp: 38, attackDamage: 14, moveSpeedPerSec: 0.09, windupSec: 2.7 },
+        { nameKo: '정예 해골 돌격병', archetype: 'skeleton', x: 0.36, d: 0.78, maxHp: 44, attackDamage: 13, moveSpeedPerSec: 0.135, windupSec: 2.4 },
+        { nameKo: '정예 고블린 척후', archetype: 'goblin', x: -0.58, d: 0.84, maxHp: 28, attackDamage: 11, moveSpeedPerSec: 0.17, windupSec: 2.0 },
+        { nameKo: '정예 심연 마법사', archetype: 'mage', x: -0.16, d: 0.94, maxHp: 38, attackDamage: 14, moveSpeedPerSec: 0.09, windupSec: 2.7 },
       ],
     },
     {
@@ -150,17 +192,135 @@ export const STAGE_C_ROOM_WAVES: Readonly<Record<string, readonly WaveDefinition
       ],
     },
   ],
+  room_5a: [
+    {
+      waveNumber: 1,
+      enemies: [
+        { nameKo: '용광로 해골 A', archetype: 'skeleton', x: -0.52, d: 0.74, maxHp: 44, attackDamage: 12, moveSpeedPerSec: 0.13, windupSec: 2.4 },
+        { nameKo: '용광로 고블린 A', archetype: 'goblin', x: -0.14, d: 0.80, maxHp: 30, attackDamage: 11, moveSpeedPerSec: 0.17, windupSec: 2.0 },
+        { nameKo: '용광로 고블린 B', archetype: 'goblin', x: 0.24, d: 0.84, maxHp: 30, attackDamage: 11, moveSpeedPerSec: 0.17, windupSec: 2.1 },
+        { nameKo: '용광로 해골 B', archetype: 'skeleton', x: 0.56, d: 0.90, maxHp: 44, attackDamage: 12, moveSpeedPerSec: 0.13, windupSec: 2.5 },
+      ],
+    },
+    {
+      waveNumber: 2,
+      enemies: [
+        { nameKo: '철벽 방패병', archetype: 'shieldbearer', x: -0.20, d: 0.72, maxHp: 76, attackDamage: 14, moveSpeedPerSec: 0.095, windupSec: 2.7 },
+        { nameKo: '고블린 습격병', archetype: 'goblin', x: 0.44, d: 0.78, maxHp: 30, attackDamage: 11, moveSpeedPerSec: 0.175, windupSec: 2.0 },
+        { nameKo: '심연 마법사 A', archetype: 'mage', x: -0.54, d: 0.92, maxHp: 38, attackDamage: 14, moveSpeedPerSec: 0.09, windupSec: 2.6 },
+        { nameKo: '심연 마법사 B', archetype: 'mage', x: 0.16, d: 0.96, maxHp: 38, attackDamage: 14, moveSpeedPerSec: 0.09, windupSec: 2.9 },
+      ],
+    },
+    {
+      waveNumber: 3,
+      enemies: [
+        { nameKo: '철벽 선봉장', archetype: 'shieldbearer', x: 0.0, d: 0.70, maxHp: 82, attackDamage: 15, moveSpeedPerSec: 0.095, windupSec: 2.7 },
+        { nameKo: '고블린 척후 A', archetype: 'goblin', x: -0.46, d: 0.78, maxHp: 30, attackDamage: 11, moveSpeedPerSec: 0.175, windupSec: 2.0 },
+        { nameKo: '고블린 척후 B', archetype: 'goblin', x: 0.48, d: 0.82, maxHp: 30, attackDamage: 11, moveSpeedPerSec: 0.175, windupSec: 2.1 },
+        { nameKo: '해골 호위병', archetype: 'skeleton', x: -0.22, d: 0.88, maxHp: 46, attackDamage: 13, moveSpeedPerSec: 0.13, windupSec: 2.4 },
+        { nameKo: '심연 마법사', archetype: 'mage', x: 0.26, d: 0.96, maxHp: 40, attackDamage: 15, moveSpeedPerSec: 0.09, windupSec: 2.6 },
+      ],
+    },
+  ],
+  elite_5b: [
+    {
+      waveNumber: 1,
+      enemies: [
+        { nameKo: '그림자 고블린 A', archetype: 'goblin', x: -0.54, d: 0.74, maxHp: 32, attackDamage: 12, moveSpeedPerSec: 0.18, windupSec: 1.9 },
+        { nameKo: '정예 철벽 방패병', archetype: 'shieldbearer', x: 0.0, d: 0.72, maxHp: 84, attackDamage: 16, moveSpeedPerSec: 0.095, windupSec: 2.7 },
+        { nameKo: '그림자 고블린 B', archetype: 'goblin', x: 0.54, d: 0.78, maxHp: 32, attackDamage: 12, moveSpeedPerSec: 0.18, windupSec: 2.0 },
+        { nameKo: '심연 대마법사', archetype: 'mage', x: -0.24, d: 0.94, maxHp: 44, attackDamage: 16, moveSpeedPerSec: 0.09, windupSec: 2.6 },
+        { nameKo: '심연 마법사', archetype: 'mage', x: 0.30, d: 0.96, maxHp: 42, attackDamage: 15, moveSpeedPerSec: 0.09, windupSec: 2.9 },
+      ],
+    },
+    {
+      waveNumber: 2,
+      enemies: [
+        { nameKo: '정예 수호병 A', archetype: 'shieldbearer', x: -0.34, d: 0.70, maxHp: 82, attackDamage: 16, moveSpeedPerSec: 0.095, windupSec: 2.7 },
+        { nameKo: '정예 수호병 B', archetype: 'shieldbearer', x: 0.34, d: 0.74, maxHp: 82, attackDamage: 16, moveSpeedPerSec: 0.095, windupSec: 2.8 },
+        { nameKo: '그림자 고블린 대장', archetype: 'goblin', x: 0.0, d: 0.80, maxHp: 38, attackDamage: 13, moveSpeedPerSec: 0.18, windupSec: 1.9 },
+        { nameKo: '심연 대마법사', archetype: 'mage', x: 0.0, d: 0.96, maxHp: 46, attackDamage: 16, moveSpeedPerSec: 0.09, windupSec: 2.5 },
+      ],
+    },
+  ],
   boss_room: [
     {
       waveNumber: 1,
       enemies: [
-        { nameKo: '심연의 리치 군주', archetype: 'boss', x: 0.0, d: 0.82, maxHp: 160, attackDamage: 16, moveSpeedPerSec: 0.05, windupSec: 2.8 },
-        { nameKo: '리치 호위 해골 A', archetype: 'skeleton', x: -0.48, d: 0.74, maxHp: 34, attackDamage: 10, moveSpeedPerSec: 0.125, windupSec: 2.5 },
-        { nameKo: '리치 호위 해골 B', archetype: 'skeleton', x: 0.48, d: 0.86, maxHp: 34, attackDamage: 10, moveSpeedPerSec: 0.125, windupSec: 2.6 },
+        { nameKo: '심연의 리치 군주', archetype: 'boss', x: 0.0, d: 0.82, maxHp: 175, attackDamage: 16, moveSpeedPerSec: 0.05, windupSec: 2.8 },
+        { nameKo: '리치 호위 해골 A', archetype: 'skeleton', x: -0.48, d: 0.74, maxHp: 36, attackDamage: 10, moveSpeedPerSec: 0.125, windupSec: 2.5 },
+        { nameKo: '리치 호위 고블린', archetype: 'goblin', x: 0.18, d: 0.78, maxHp: 28, attackDamage: 10, moveSpeedPerSec: 0.165, windupSec: 2.1 },
+        { nameKo: '리치 호위 해골 B', archetype: 'skeleton', x: 0.52, d: 0.86, maxHp: 36, attackDamage: 10, moveSpeedPerSec: 0.125, windupSec: 2.6 },
       ],
     },
   ],
 };
+
+function hashNodeSeed(nodeId: string, seed: number): number {
+  let h = (seed ^ 0x9e3779b9) >>> 0;
+  for (let i = 0; i < nodeId.length; i++) {
+    h = Math.imul(h ^ nodeId.charCodeAt(i), 2654435761) >>> 0;
+  }
+  return h;
+}
+
+/**
+ * Deterministically rolls a fun tactical room modifier for mid/late combat & elite rooms.
+ */
+export function rollRoomModifier(nodeId: string, seed: number): RoomModifierId {
+  if (nodeId === 'room_1' || nodeId === 'boss_room') return 'none';
+  const rng = new SeededRng(hashNodeSeed(nodeId, seed));
+  const roll = rng.next();
+  if (roll < 0.28) return 'oil_spill';
+  if (roll < 0.56) return 'mana_surge';
+  if (roll < 0.8) return 'horde_ambush';
+  return 'none';
+}
+
+/**
+ * Builds seeded wave formations with horizontal jitter, goblin flanker variety,
+ * and room-modifier adjustments (e.g. horde_ambush reinforcement, mana_surge +2 enemy dmg).
+ */
+export function buildWavesForRoom(
+  waveKey: string,
+  seed: number,
+  modifier: RoomModifierId = 'none',
+): readonly WaveDefinition[] {
+  const baseWaves = STAGE_C_ROOM_WAVES[waveKey] ?? STAGE_C_ROOM_WAVES.room_1;
+  const rng = new SeededRng(hashNodeSeed(`${waveKey}:${modifier}`, seed));
+
+  return baseWaves.map((wave) => {
+    const enemies: WaveEnemySpawnSpec[] = wave.enemies.map((spec) => {
+      const jitterX = spec.archetype === 'boss' ? 0 : (rng.next() - 0.5) * 0.22;
+      const clampedX = Math.max(-0.74, Math.min(0.74, Number((spec.x + jitterX).toFixed(2))));
+      const extraDmg = modifier === 'mana_surge' ? 2 : 0;
+      return {
+        ...spec,
+        x: clampedX,
+        attackDamage: spec.attackDamage + extraDmg,
+      };
+    });
+
+    if (modifier === 'horde_ambush') {
+      const flankX = Number(((rng.next() > 0.5 ? 1 : -1) * (0.35 + rng.next() * 0.35)).toFixed(2));
+      enemies.push({
+        nameKo: '매복 고블린',
+        archetype: 'goblin',
+        x: flankX,
+        d: 0.94,
+        maxHp: 26,
+        attackDamage: 10,
+        moveSpeedPerSec: 0.165,
+        windupSec: 2.1,
+      });
+    }
+
+    return {
+      waveNumber: wave.waveNumber,
+      enemies,
+    };
+  });
+}
 
 export const ENEMY_APPROACH_SPEED_SCALE = 0.62;
 

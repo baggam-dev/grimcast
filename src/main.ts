@@ -114,7 +114,7 @@ window.__GRIMCAST_DEBUG__ = {
   },
   jumpToBoss: () => {
     const run = controller.getRunState();
-    run.currentNodeId = 'rest_4b';
+    run.currentNodeId = 'rest_6a';
     controller.selectNextRouteNode('boss_room');
     const boss = controller.getEnemies().find((e) => e.archetype === 'boss');
     if (boss) {

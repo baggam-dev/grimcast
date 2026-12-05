@@ -23,6 +23,7 @@ import {
   createBossLichSpriteTexture,
   createBrazierFlameTexture,
   createBrazierStandTexture,
+  createGoblinSpriteTexture,
   createMageSpriteTexture,
   createRangedTelegraphTexture,
   createRuneCircleTexture,
@@ -126,6 +127,7 @@ export class DungeonScene {
   private readonly meleeTelegraphTex: THREE.CanvasTexture;
   private readonly rangedTelegraphTex: THREE.CanvasTexture;
   private readonly skeletonTex: THREE.CanvasTexture;
+  private readonly goblinTex: THREE.CanvasTexture;
   private readonly shieldbearerTex: THREE.CanvasTexture;
   private readonly mageTex: THREE.CanvasTexture;
   private readonly bossTex: THREE.CanvasTexture;
@@ -196,6 +198,7 @@ export class DungeonScene {
     this.meleeTelegraphTex = createTelegraphIconTexture();
     this.rangedTelegraphTex = createRangedTelegraphTexture();
     this.skeletonTex = createSkeletonSpriteTexture();
+    this.goblinTex = createGoblinSpriteTexture();
     this.shieldbearerTex = createShieldbearerSpriteTexture();
     this.mageTex = createMageSpriteTexture();
     this.bossTex = createBossLichSpriteTexture();
@@ -700,7 +703,14 @@ export class DungeonScene {
 
   private createEnemyVisual(id: number, archetype: EnemyArchetype): EnemyVisual {
     const group = new THREE.Group();
-    const scaleMult = archetype === 'boss' ? 1.42 : archetype === 'shieldbearer' ? 1.14 : 1.0;
+    const scaleMult =
+      archetype === 'boss'
+        ? 1.42
+        : archetype === 'shieldbearer'
+          ? 1.14
+          : archetype === 'goblin'
+            ? 0.86
+            : 1.0;
     const w = this.projection.config.enemyBaseWidthWorld * scaleMult;
     const h = this.projection.config.enemyBaseHeightWorld * scaleMult;
 
@@ -711,7 +721,9 @@ export class DungeonScene {
           ? this.mageTex
           : archetype === 'shieldbearer'
             ? this.shieldbearerTex
-            : this.skeletonTex;
+            : archetype === 'goblin'
+              ? this.goblinTex
+              : this.skeletonTex;
 
     const spriteMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
@@ -792,7 +804,7 @@ export class DungeonScene {
       new THREE.PlaneGeometry(0.38, 0.38),
       new THREE.MeshBasicMaterial({
         map:
-          archetype === 'skeleton' || archetype === 'shieldbearer'
+          archetype === 'skeleton' || archetype === 'goblin' || archetype === 'shieldbearer'
             ? this.meleeTelegraphTex
             : this.rangedTelegraphTex,
         alphaTest: 0.35,

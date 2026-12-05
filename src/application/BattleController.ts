@@ -11,9 +11,11 @@ import type {
   CastTarget,
 } from '../domain/cards/types.ts';
 import {
-  STAGE_C_ROOM_WAVES,
+  ROOM_MODIFIER_META,
   TICK_RATE,
+  buildWavesForRoom,
   type EnemyEntity,
+  type RoomModifierId,
 } from '../domain/enemies/EnemyStateMachine.ts';
 import type { ArtifactId } from '../domain/equipment/ArtifactCatalog.ts';
 import type {
@@ -142,6 +144,9 @@ export interface BattleHudSnapshot {
   readonly clearedNodeIds: readonly string[];
   readonly availableNextNodeIds: readonly string[];
   readonly discoveredCombos: readonly ComboId[];
+  readonly runSeed: number;
+  readonly roomModifier: RoomModifierId;
+  readonly nodeModifiers: Readonly<Record<string, RoomModifierId>>;
   readonly castCount: number;
   readonly uiBlockedCount: number;
 }
@@ -259,6 +264,11 @@ export class BattleController {
         recoveredFromBackup: this.pendingSave.recoveredFromBackup,
       };
     }
+    const nodeModifiers: Record<string, RoomModifierId> = {};
+    for (const rn of STAGE_C_ROUTE_GRAPH) {
+      nodeModifiers[rn.id] = this.run.getModifierForNode(rn.id);
+    }
+
     return {
       hp: this.battle.vitals.hp,
       maxHp: this.battle.vitals.maxHp,
@@ -315,6 +325,9 @@ export class BattleController {
       clearedNodeIds: [...this.run.clearedNodeIds],
       availableNextNodeIds: this.run.getAvailableNextNodes().map((n) => n.id),
       discoveredCombos: Array.from(this.run.discoveredCombos),
+      runSeed: this.run.seed,
+      roomModifier: this.battle.roomModifier,
+      nodeModifiers,
       castCount: this.castCount,
       uiBlockedCount: this.uiBlockedCount,
     };
@@ -730,7 +743,7 @@ export class BattleController {
       stats: this.run.getComputedStats(),
       artifactIds: this.run.ownedArtifactIds,
       seed: this.runSeed + this.run.clearedNodeIds.length * 37,
-      waves: STAGE_C_ROOM_WAVES.room_1,
+      waves: buildWavesForRoom('room_1', this.run.seed, 'none'),
       deckDefinitionIds: this.run.deckDefinitionIds,
       initialHp: this.run.hp,
     });
@@ -967,7 +980,7 @@ export class BattleController {
   startNewRun(): void {
     this.pendingSave = null;
     this.saveService.clear();
-    this.runSeed += 1;
+    this.runSeed = ((Date.now() & 0xffff) ^ Math.floor(Math.random() * 0x7fffff)) + 1;
     this.run = new RunState({ seed: this.runSeed, config: this.config });
     this.isRunVictory = false;
     this.startBattleForCurrentNode();
@@ -976,14 +989,16 @@ export class BattleController {
 
   private startBattleForCurrentNode(): void {
     const node = this.run.getCurrentNode();
-    const waves = STAGE_C_ROOM_WAVES[node.waveKey ?? 'room_1'] ?? STAGE_C_ROOM_WAVES.room_1;
+    const modifier = this.run.getModifierForNode(node.id);
+    const waves = buildWavesForRoom(node.waveKey ?? 'room_1', this.run.seed, modifier);
     this.clock = new BattleClock();
     this.battle = new BattleState({
       config: this.config,
       stats: this.run.getComputedStats(),
       artifactIds: this.run.ownedArtifactIds,
-      seed: this.runSeed + this.run.clearedNodeIds.length * 37,
+      seed: this.run.seed + this.run.clearedNodeIds.length * 37,
       waves,
+      roomModifier: modifier,
       deckDefinitionIds: this.run.deckDefinitionIds,
       initialHp: this.run.hp,
     });
@@ -992,10 +1007,12 @@ export class BattleController {
     this.overlay = 'none';
     this.returnOverlay = 'none';
     this.manaShortageWarning = null;
+    const modMeta = ROOM_MODIFIER_META[modifier];
+    const modSuffix = modifier !== 'none' ? ` · ${modMeta.labelKo} (${modMeta.shortDescKo})` : '';
     this.statusMessage =
       node.type === 'boss'
         ? `보스전! ${node.nameKo} 출현 (위치 이동 면역)`
-        : `${node.nameKo} 입장 — 카드를 드래그하거나 숫자키(1~5)+클릭으로 전투 시작`;
+        : `${node.nameKo} 입장${modSuffix}`;
   }
 
   private setManaShortage(msg: string): void {

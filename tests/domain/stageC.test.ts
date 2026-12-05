@@ -225,10 +225,15 @@ describe('Stage C Vertical Slice Rules (C-11)', () => {
     expect(run.moveToNode('rest_4b')?.type).toBe('rest');
     expect(run.hp).toBe(90);
 
+    // Tier 5 combat -> Tier 6 rest -> Tier 7 boss
+    expect(run.moveToNode('room_5a')?.type).toBe('combat');
+    run.completeCurrentCombatRoom(80);
+    run.skipReward();
+    expect(run.moveToNode('rest_6a')?.type).toBe('rest');
     expect(run.moveToNode('boss_room')?.type).toBe('boss');
     const bossRes = run.completeCurrentCombatRoom(75);
     expect(bossRes.isRunVictory).toBe(true);
-    expect(run.totals.roomsCleared).toBe(3);
+    expect(run.totals.roomsCleared).toBe(4);
   });
 
   it('C.5: resolves non-target ground skillshot Fireball (primary 18 + splash 7 + oil ignition) and Frost (AoE 10 + slow)', () => {

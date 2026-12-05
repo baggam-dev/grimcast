@@ -21,6 +21,11 @@ import {
   DEFAULT_BALANCE_CONFIG,
   type BalanceConfig,
 } from './BalanceConfig.ts';
+import {
+  ROOM_MODIFIER_META,
+  rollRoomModifier,
+  type RoomModifierId,
+} from '../enemies/EnemyStateMachine.ts';
 import { SeededRng } from './SeededRng.ts';
 
 export type RouteNodeType = 'combat' | 'elite' | 'shop' | 'rest' | 'boss';
@@ -119,7 +124,7 @@ export const STAGE_C_ROUTE_GRAPH: readonly RouteNode[] = [
     type: 'shop',
     riskLabelKo: '안전 · 덱 압축',
     rewardGold: 0,
-    nextNodeIds: ['boss_room'],
+    nextNodeIds: ['room_5a', 'elite_5b'],
   },
   {
     id: 'rest_4b',
@@ -128,15 +133,53 @@ export const STAGE_C_ROUTE_GRAPH: readonly RouteNode[] = [
     type: 'rest',
     riskLabelKo: 'HP +30 회복',
     rewardGold: 0,
+    nextNodeIds: ['room_5a', 'elite_5b'],
+  },
+  {
+    id: 'room_5a',
+    tier: 5,
+    nameKo: '화염의 용광로',
+    type: 'combat',
+    riskLabelKo: '대규모 3웨이브 · 골드↑',
+    rewardGold: 75,
+    waveKey: 'room_5a',
+    nextNodeIds: ['rest_6a', 'shop_6b'],
+  },
+  {
+    id: 'elite_5b',
+    tier: 5,
+    nameKo: '그림자 습격대',
+    type: 'elite',
+    riskLabelKo: '정예 · 아티팩트 보상',
+    rewardGold: 100,
+    waveKey: 'elite_5b',
+    nextNodeIds: ['rest_6a', 'shop_6b'],
+  },
+  {
+    id: 'rest_6a',
+    tier: 6,
+    nameKo: '성소의 모닥불',
+    type: 'rest',
+    riskLabelKo: '보스 전 HP 회복',
+    rewardGold: 0,
+    nextNodeIds: ['boss_room'],
+  },
+  {
+    id: 'shop_6b',
+    tier: 6,
+    nameKo: '대마법사의 비밀상점',
+    type: 'shop',
+    riskLabelKo: '최종 정비 · 장비',
+    rewardGold: 0,
     nextNodeIds: ['boss_room'],
   },
   {
     id: 'boss_room',
-    tier: 5,
+    tier: 7,
     nameKo: '심연의 리치 군주',
     type: 'boss',
-    riskLabelKo: '보스전',
-    rewardGold: 100,
+    riskLabelKo: '최종 보스전',
+    rewardGold: 120,
     waveKey: 'boss_room',
     nextNodeIds: [],
   },
@@ -258,6 +301,12 @@ export class RunState {
     return true;
   }
 
+  getModifierForNode(nodeId: string): RoomModifierId {
+    const node = this.getNode(nodeId);
+    if (node.type !== 'combat' && node.type !== 'elite') return 'none';
+    return rollRoomModifier(nodeId, this.seed);
+  }
+
   completeCurrentCombatRoom(remainingHp: number): {
     isRunVictory: boolean;
     goldAwarded: number;
@@ -270,7 +319,8 @@ export class RunState {
       this.totals.roomsCleared += 1;
     }
 
-    let goldAwarded = node.rewardGold;
+    const modifier = this.getModifierForNode(node.id);
+    let goldAwarded = node.rewardGold + ROOM_MODIFIER_META[modifier].bonusGold;
     let artifactAwarded: ArtifactId | null = null;
     if (node.type === 'elite') {
       const unowned = SHOP_ARTIFACT_POOL.filter((id) => !this.ownedArtifactIds.includes(id));

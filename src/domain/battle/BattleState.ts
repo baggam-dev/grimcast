@@ -18,6 +18,7 @@ import {
   createEnemyFromSpec,
   stepEnemyStateMachine,
   type EnemyEntity,
+  type RoomModifierId,
   type WaveDefinition,
 } from '../enemies/EnemyStateMachine.ts';
 import {
@@ -204,6 +205,7 @@ export class BattleState {
   public readonly deck: DeckState;
   public readonly vitals: PlayerVitals;
   public readonly waves: readonly WaveDefinition[];
+  public readonly roomModifier: RoomModifierId;
   public readonly field = new FieldEffectSystem();
 
   public mana: number;
@@ -248,6 +250,7 @@ export class BattleState {
     artifactIds?: readonly string[];
     seed?: number;
     waves?: readonly WaveDefinition[];
+    roomModifier?: RoomModifierId;
     catalog?: Readonly<Record<string, CardDefinition>>;
     deckDefinitionIds?: readonly string[];
     initialHp?: number;
@@ -257,6 +260,7 @@ export class BattleState {
     this.artifacts = new Set(options?.artifactIds ?? []);
     this.catalog = options?.catalog ?? STAGE_B_CARD_CATALOG;
     this.waves = options?.waves ?? STAGE_B_WAVES;
+    this.roomModifier = options?.roomModifier ?? 'none';
     this.rng = new SeededRng(options?.seed ?? 1337);
 
     const deckIds =
@@ -272,12 +276,18 @@ export class BattleState {
     };
     this.mana = this.config.startMana;
 
+    if (this.roomModifier === 'oil_spill') {
+      this.field.spawnZone('oil', { x: -0.32, d: 0.56 }, 0.3);
+      this.field.spawnZone('oil', { x: 0.34, d: 0.62 }, 0.3);
+    }
+
     this.spawnWave(0);
   }
 
   getEffectiveManaRegenPerSec(): number {
-    const bonus = this.focusBuffTicks > 0 ? FOCUS_MANA_REGEN_BONUS : 0;
-    return Number((this.stats.manaRegenPerSec + bonus).toFixed(2));
+    const focusBonus = this.focusBuffTicks > 0 ? FOCUS_MANA_REGEN_BONUS : 0;
+    const modBonus = this.roomModifier === 'mana_surge' ? 0.35 : 0;
+    return Number((this.stats.manaRegenPerSec + focusBonus + modBonus).toFixed(2));
   }
 
   enqueueCommand(cmd: BattleCommand): void {
