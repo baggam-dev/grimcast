@@ -202,6 +202,11 @@ export class SoundEffects {
     this.playTone(330, 550, 0.2, 'sine', 0.08);
   }
 
+  playHeal(): void {
+    this.playTone(523, 659, 0.16, 'sine', 0.08);
+    setTimeout(() => this.playTone(659, 1046, 0.24, 'triangle', 0.08), 85);
+  }
+
   playReflect(): void {
     this.playTone(540, 1080, 0.18, 'triangle', 0.09);
   }

@@ -338,6 +338,18 @@ export const PIXEL_ICONS = {
     <rect x="9" y="9" width="3" height="3" fill="#fef08a"/>
     <rect x="10" y="10" width="1" height="1" fill="#ffffff"/>
   </svg>`,
+
+  heal: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="6" y="2" width="4" height="12" fill="#059669"/>
+    <rect x="2" y="6" width="12" height="4" fill="#059669"/>
+    <rect x="7" y="3" width="2" height="10" fill="#34d399"/>
+    <rect x="3" y="7" width="10" height="2" fill="#34d399"/>
+    <rect x="7" y="6" width="2" height="4" fill="#fef08a"/>
+    <rect x="6" y="7" width="4" height="2" fill="#fef08a"/>
+    <rect x="3" y="3" width="1" height="1" fill="#fef08a"/>
+    <rect x="12" y="3" width="1" height="1" fill="#a7f3d0"/>
+    <rect x="12" y="12" width="1" height="1" fill="#fef08a"/>
+  </svg>`,
 } as const;
 
 /**

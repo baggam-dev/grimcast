@@ -7,6 +7,7 @@ export interface EffectSpec {
     | 'oil_field'
     | 'tornado_pull'
     | 'shield_restore'
+    | 'hp_restore'
     | 'mana_focus'
     | 'meteor';
   readonly value: number;
@@ -22,7 +23,7 @@ export interface CardDefinition {
   readonly fusionResultId?: string;
   readonly effects: readonly EffectSpec[];
   readonly shortDescKo: string;
-  readonly theme: 'fire' | 'frost' | 'oil' | 'wind' | 'shield' | 'arcane';
+  readonly theme: 'fire' | 'frost' | 'oil' | 'wind' | 'shield' | 'heal' | 'arcane';
 }
 
 export interface CardInstance {

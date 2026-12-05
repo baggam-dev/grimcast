@@ -1015,6 +1015,7 @@ export class BattleController {
         else if (evt.definition.theme === 'fire') this.sound.playFireball();
         else if (evt.definition.theme === 'frost' || evt.definition.theme === 'wind')
           this.sound.playFrost();
+        else if (evt.definition.theme === 'heal') this.sound.playHeal();
         else this.sound.playShield();
         this.statusMessage = evt.isFusion
           ? `★ 합성 시전: ${evt.definition.nameKo}!`

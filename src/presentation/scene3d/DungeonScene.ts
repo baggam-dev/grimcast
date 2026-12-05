@@ -65,6 +65,25 @@ interface ActiveBurst {
   readonly totalSec: number;
 }
 
+interface ActiveParticle {
+  readonly mesh: THREE.Mesh;
+  readonly mat: THREE.MeshBasicMaterial;
+  vx: number;
+  vy: number;
+  vz: number;
+  readonly gravity: number;
+  remainingSec: number;
+  readonly totalSec: number;
+}
+
+interface ActiveShockwave {
+  readonly mesh: THREE.Mesh;
+  readonly mat: THREE.MeshBasicMaterial;
+  readonly maxScale: number;
+  remainingSec: number;
+  readonly totalSec: number;
+}
+
 const BASE_CAMERA_POS = new THREE.Vector3(0, 2.35, 1.3);
 const BASE_CAMERA_LOOK = new THREE.Vector3(0, 0.25, -8.5);
 const CAST_ORIGIN_WORLD = new THREE.Vector3(0.65, 1.25, -0.35);
@@ -113,6 +132,14 @@ export class DungeonScene {
 
   private readonly activeProjectiles: ActiveProjectile[] = [];
   private readonly activeBursts: ActiveBurst[] = [];
+  private readonly activeParticles: ActiveParticle[] = [];
+  private readonly activeShockwaves: ActiveShockwave[] = [];
+  private readonly spellFlashLight = new THREE.PointLight(0xff6b24, 0, 12, 1.6);
+  private spellFlashBaseIntensity = 0;
+  private spellFlashRemainingSec = 0;
+  private spellFlashTotalSec = 0.3;
+  private readonly sparkGeo = new THREE.PlaneGeometry(0.11, 0.11);
+  private readonly shockwaveGeo = new THREE.RingGeometry(0.35, 0.56, 20);
 
   private readonly titlePortalGroup = new THREE.Group();
   private readonly titleBraziers: Array<{
@@ -346,6 +373,8 @@ export class DungeonScene {
     const frontFill = new THREE.DirectionalLight(0xffd2a1, 0.85);
     frontFill.position.set(1.5, 4, 2);
     this.scene.add(frontFill);
+
+    this.scene.add(this.spellFlashLight);
   }
 
   private buildDungeonArchitecture(): void {
@@ -843,36 +872,55 @@ export class DungeonScene {
   }
 
   handleBattleEvent(evt: BattleEvent): void {
-    if (evt.kind === 'cast_succeeded' && evt.resolvedPos && evt.travelTicks > 0) {
-      const world = logicalToWorld(evt.resolvedPos, this.projection.config);
-      const isMeteor = evt.definition.id === 'meteor';
-      const color = isMeteor
-        ? 0xff4500
-        : evt.definition.theme === 'frost'
-          ? 0x7dd3fc
-          : evt.definition.theme === 'wind'
-            ? 0x5eead4
-            : evt.definition.theme === 'oil'
-              ? 0xd4a24c
-              : 0xff6b24;
-      const mat = new THREE.MeshBasicMaterial({ color });
-      const radius = isMeteor ? 0.44 : evt.isFusion ? 0.28 : 0.16;
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 8, 8), mat);
-      const startPos = isMeteor
-        ? new THREE.Vector3(world.worldX - 1.2, 6.2, world.worldZ - 0.6)
-        : CAST_ORIGIN_WORLD.clone();
-      mesh.position.copy(startPos);
-      this.scene.add(mesh);
-      this.activeProjectiles.push({
-        mesh,
-        mat,
-        startPos,
-        endPos: new THREE.Vector3(world.worldX, isMeteor ? 0.45 : 1.0, world.worldZ),
-        elapsedSec: 0,
-        durationSec: Math.max(0.08, evt.travelTicks / TICK_RATE),
-      });
+    if (evt.kind === 'cast_succeeded') {
+      const themeColors = this.getThemePalette(evt.definition.theme, evt.definition.id === 'meteor');
+      // Muzzle cast flash & sparks right at the player's staff origin
+      this.spawnFlashLight(
+        CAST_ORIGIN_WORLD.x,
+        CAST_ORIGIN_WORLD.y + 0.2,
+        CAST_ORIGIN_WORLD.z - 0.3,
+        themeColors[0],
+        7.5,
+        0.24,
+      );
+      this.spawnSparkBurst(
+        CAST_ORIGIN_WORLD.x,
+        CAST_ORIGIN_WORLD.y,
+        CAST_ORIGIN_WORLD.z - 0.25,
+        themeColors,
+        evt.isFusion ? 16 : 9,
+        2.6,
+        0.34,
+        2.4,
+      );
+
+      if (evt.target.kind === 'self') {
+        this.spawnSelfCastAura(themeColors);
+      }
+
+      if (evt.resolvedPos && evt.travelTicks > 0) {
+        const world = logicalToWorld(evt.resolvedPos, this.projection.config);
+        const isMeteor = evt.definition.id === 'meteor';
+        const mat = new THREE.MeshBasicMaterial({ color: themeColors[0] });
+        const radius = isMeteor ? 0.5 : evt.isFusion ? 0.32 : 0.19;
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 8, 8), mat);
+        const startPos = isMeteor
+          ? new THREE.Vector3(world.worldX - 1.2, 6.4, world.worldZ - 0.6)
+          : CAST_ORIGIN_WORLD.clone();
+        mesh.position.copy(startPos);
+        this.scene.add(mesh);
+        this.activeProjectiles.push({
+          mesh,
+          mat,
+          startPos,
+          endPos: new THREE.Vector3(world.worldX, isMeteor ? 0.45 : 1.0, world.worldZ),
+          elapsedSec: 0,
+          durationSec: Math.max(0.08, evt.travelTicks / TICK_RATE),
+        });
+      }
     } else if (evt.kind === 'effect_hit' && evt.pos) {
       const world = logicalToWorld(evt.pos, this.projection.config);
+      const isHeavy = evt.effectKind === 'meteor' || evt.effectKind === 'inferno';
       const tex =
         evt.effectKind === 'frost' || evt.effectKind === 'tornado'
           ? this.windRuneTex
@@ -881,13 +929,40 @@ export class DungeonScene {
             : this.fireRuneTex;
       const size =
         evt.effectKind === 'meteor'
-          ? 4.0
+          ? 4.4
           : evt.effectKind === 'inferno'
-            ? 3.2
+            ? 3.5
             : evt.effectKind === 'fireball'
-              ? 1.6
-              : 1.1;
+              ? 1.9
+              : 1.35;
+      const palette =
+        evt.effectKind === 'frost'
+          ? [0x38bdf8, 0xe0f2fe, 0x0284c7]
+          : evt.effectKind === 'tornado'
+            ? [0x2dd4bf, 0xccfbf1, 0x14b8a6]
+            : evt.effectKind === 'oil'
+              ? [0xd4a24c, 0xfde047, 0x78350f]
+              : evt.effectKind === 'meteor'
+                ? [0xff4500, 0xfef08a, 0xf97316]
+                : [0xff6b24, 0xfde047, 0xef4444];
+
       this.spawnBurst(world.worldX, 0.95, world.worldZ + 0.14, tex, size);
+      this.spawnShockwave(world.worldX, world.worldZ, palette[0], isHeavy ? 3.8 : 1.9, isHeavy ? 0.48 : 0.34);
+      this.spawnFlashLight(world.worldX, 1.35, world.worldZ + 0.4, palette[0], isHeavy ? 13 : 8.5, isHeavy ? 0.45 : 0.3);
+      this.spawnSparkBurst(
+        world.worldX,
+        0.95,
+        world.worldZ,
+        palette,
+        isHeavy ? 34 : 18,
+        isHeavy ? 5.2 : 3.4,
+        isHeavy ? 0.62 : 0.44,
+        6.5,
+      );
+      if (isHeavy) {
+        this.spawnFlamePillar(world.worldX, world.worldZ, palette[0], evt.effectKind === 'meteor' ? 1.35 : 0.95);
+      }
+
       if (evt.enemyId !== null && evt.damage > 0) {
         this.enemyHitFlash.set(evt.enemyId, 0.14);
       } else if (evt.damage > 0 && evt.splashHits > 0) {
@@ -895,7 +970,7 @@ export class DungeonScene {
           this.enemyHitFlash.set(id, 0.12);
         }
       }
-      if (evt.effectKind === 'meteor' || evt.effectKind === 'inferno') {
+      if (isHeavy) {
         this.hitstopSec = Math.max(this.hitstopSec, 0.045);
       }
       this.trauma = Math.min(
@@ -910,15 +985,44 @@ export class DungeonScene {
                 : 0.16),
       );
     } else if (evt.kind === 'combo_triggered') {
+      if (evt.pos) {
+        const world = logicalToWorld(evt.pos, this.projection.config);
+        this.spawnShockwave(world.worldX, world.worldZ, 0xfef08a, 3.4, 0.46);
+        this.spawnSparkBurst(world.worldX, 1.0, world.worldZ, [0xfef08a, 0xff6b24, 0xffffff], 26, 4.6, 0.55, 5.5);
+      }
       this.trauma = Math.min(1.0, this.trauma + 0.35);
       this.hitstopSec = Math.max(this.hitstopSec, 0.035);
     } else if (evt.kind === 'enemy_died') {
       const world = logicalToWorld(evt.pos, this.projection.config);
-      this.spawnBurst(world.worldX, 1.05, world.worldZ, this.fireRuneTex, 1.85);
+      this.spawnBurst(world.worldX, 1.05, world.worldZ, this.fireRuneTex, 2.0);
+      this.spawnSparkBurst(world.worldX, 1.0, world.worldZ, [0xfca5a5, 0xfef08a, 0xf97316], 20, 3.8, 0.5, 6.0);
       this.trauma = Math.min(1.0, this.trauma + 0.32);
       this.hitstopSec = Math.max(this.hitstopSec, 0.03);
     } else if (evt.kind === 'enemy_struck_player') {
       this.trauma = Math.min(1.0, this.trauma + (evt.hpLost > 0 ? 0.58 : 0.32));
+    }
+  }
+
+  private getThemePalette(
+    theme: 'fire' | 'frost' | 'oil' | 'wind' | 'shield' | 'heal' | 'arcane',
+    isMeteor: boolean,
+  ): readonly number[] {
+    if (isMeteor) return [0xff4500, 0xfef08a, 0xf97316];
+    switch (theme) {
+      case 'frost':
+        return [0x38bdf8, 0xe0f2fe, 0x0284c7];
+      case 'wind':
+        return [0x2dd4bf, 0xccfbf1, 0x14b8a6];
+      case 'oil':
+        return [0xd4a24c, 0xfde047, 0x92400e];
+      case 'shield':
+        return [0x60a5fa, 0xe0f2fe, 0x2563eb];
+      case 'heal':
+        return [0x34d399, 0xfef08a, 0x10b981];
+      case 'arcane':
+        return [0xc084fc, 0xfef08a, 0x9333ea];
+      default:
+        return [0xff6b24, 0xfde047, 0xef4444];
     }
   }
 
@@ -939,7 +1043,137 @@ export class DungeonScene {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
     mesh.position.set(x, y, z);
     this.scene.add(mesh);
-    this.activeBursts.push({ mesh, mat, remainingSec: 0.34, totalSec: 0.34 });
+    this.activeBursts.push({ mesh, mat, remainingSec: 0.36, totalSec: 0.36 });
+  }
+
+  private spawnSparkBurst(
+    x: number,
+    y: number,
+    z: number,
+    colors: readonly number[],
+    count: number,
+    speed: number,
+    durationSec: number,
+    gravity: number,
+  ): void {
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: colors[i % colors.length],
+        transparent: true,
+        opacity: 1,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(this.sparkGeo, mat);
+      mesh.position.set(x, y, z);
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+      const spd = speed * (0.45 + Math.random() * 0.85);
+      const vx = Math.cos(angle) * spd;
+      const vy = 1.4 + Math.random() * speed * 0.85;
+      const vz = Math.sin(angle) * spd * 0.7;
+      const scale = 0.75 + Math.random() * 0.9;
+      mesh.scale.set(scale, scale, 1);
+      this.scene.add(mesh);
+      this.activeParticles.push({
+        mesh,
+        mat,
+        vx,
+        vy,
+        vz,
+        gravity,
+        remainingSec: durationSec * (0.7 + Math.random() * 0.45),
+        totalSec: durationSec,
+      });
+    }
+  }
+
+  private spawnSelfCastAura(colors: readonly number[]): void {
+    this.spawnFlashLight(0, 1.7, -1.6, colors[0], 9.0, 0.45);
+    this.spawnShockwave(0, -2.0, colors[0], 2.8, 0.48);
+    for (let i = 0; i < 22; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: colors[i % colors.length],
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(this.sparkGeo, mat);
+      const rx = (Math.random() - 0.5) * 3.4;
+      const rz = -1.2 - Math.random() * 2.2;
+      mesh.position.set(rx, 0.18 + Math.random() * 0.5, rz);
+      const scale = 0.9 + Math.random() * 0.8;
+      mesh.scale.set(scale, scale, 1);
+      this.scene.add(mesh);
+      this.activeParticles.push({
+        mesh,
+        mat,
+        vx: (Math.random() - 0.5) * 0.6,
+        vy: 2.2 + Math.random() * 1.9,
+        vz: 0,
+        gravity: -0.6,
+        remainingSec: 0.55 + Math.random() * 0.25,
+        totalSec: 0.75,
+      });
+    }
+  }
+
+  private spawnShockwave(
+    x: number,
+    z: number,
+    color: number,
+    maxScale: number,
+    durationSec: number,
+  ): void {
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(this.shockwaveGeo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, 0.055, z);
+    mesh.scale.set(0.35, 0.35, 1);
+    this.scene.add(mesh);
+    this.activeShockwaves.push({
+      mesh,
+      mat,
+      maxScale,
+      remainingSec: durationSec,
+      totalSec: durationSec,
+    });
+  }
+
+  private spawnFlamePillar(x: number, z: number, color: number, radius: number): void {
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.55, radius, 5.2, 10, 1, true), mat);
+    mesh.position.set(x, 2.6, z);
+    this.scene.add(mesh);
+    this.activeBursts.push({ mesh, mat, remainingSec: 0.42, totalSec: 0.42 });
+  }
+
+  private spawnFlashLight(
+    x: number,
+    y: number,
+    z: number,
+    color: number,
+    intensity: number,
+    durationSec: number,
+  ): void {
+    this.spellFlashLight.position.set(x, y, z);
+    this.spellFlashLight.color.setHex(color);
+    this.spellFlashLight.intensity = intensity;
+    this.spellFlashBaseIntensity = intensity;
+    this.spellFlashRemainingSec = durationSec;
+    this.spellFlashTotalSec = Math.max(0.05, durationSec);
   }
 
   render(dt: number): void {
@@ -1017,6 +1251,32 @@ export class DungeonScene {
       const t = Math.min(1, p.elapsedSec / p.durationSec);
       p.mesh.position.lerpVectors(p.startPos, p.endPos, t);
       p.mesh.position.y += Math.sin(t * Math.PI) * 0.25;
+
+      // Spawn glowing trail sparks behind flying spells
+      if (this.activeParticles.length < 140) {
+        const trailMat = new THREE.MeshBasicMaterial({
+          color: p.mat.color.getHex(),
+          transparent: true,
+          opacity: 0.9,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+        const spark = new THREE.Mesh(this.sparkGeo, trailMat);
+        spark.position.copy(p.mesh.position);
+        spark.scale.set(0.95, 0.95, 1);
+        this.scene.add(spark);
+        this.activeParticles.push({
+          mesh: spark,
+          mat: trailMat,
+          vx: (Math.random() - 0.5) * 1.1,
+          vy: (Math.random() - 0.5) * 0.9 + 0.4,
+          vz: (Math.random() - 0.5) * 0.8,
+          gravity: 1.5,
+          remainingSec: 0.22,
+          totalSec: 0.22,
+        });
+      }
+
       if (t >= 1) {
         this.scene.remove(p.mesh);
         p.mesh.geometry.dispose();
@@ -1029,7 +1289,7 @@ export class DungeonScene {
       const b = this.activeBursts[i];
       b.remainingSec -= dt;
       const progress = 1 - Math.max(0, b.remainingSec / b.totalSec);
-      const scale = 0.65 + progress * 1.1;
+      const scale = 0.65 + progress * 1.15;
       b.mesh.scale.set(scale, scale, 1);
       b.mat.opacity = Math.max(0, 1 - progress);
       if (b.remainingSec <= 0) {
@@ -1038,6 +1298,43 @@ export class DungeonScene {
         b.mat.dispose();
         this.activeBursts.splice(i, 1);
       }
+    }
+
+    for (let i = this.activeParticles.length - 1; i >= 0; i--) {
+      const pt = this.activeParticles[i];
+      pt.remainingSec -= dt;
+      pt.vy -= pt.gravity * dt;
+      pt.mesh.position.x += pt.vx * dt;
+      pt.mesh.position.y += pt.vy * dt;
+      pt.mesh.position.z += pt.vz * dt;
+      const lifeRatio = Math.max(0, pt.remainingSec / pt.totalSec);
+      pt.mat.opacity = lifeRatio;
+      pt.mesh.lookAt(this.camera.position);
+      if (pt.remainingSec <= 0) {
+        this.scene.remove(pt.mesh);
+        pt.mat.dispose();
+        this.activeParticles.splice(i, 1);
+      }
+    }
+
+    for (let i = this.activeShockwaves.length - 1; i >= 0; i--) {
+      const sw = this.activeShockwaves[i];
+      sw.remainingSec -= dt;
+      const progress = 1 - Math.max(0, sw.remainingSec / sw.totalSec);
+      const s = 0.35 + progress * sw.maxScale;
+      sw.mesh.scale.set(s, s, 1);
+      sw.mat.opacity = Math.max(0, (1 - progress) * 0.92);
+      if (sw.remainingSec <= 0) {
+        this.scene.remove(sw.mesh);
+        sw.mat.dispose();
+        this.activeShockwaves.splice(i, 1);
+      }
+    }
+
+    if (this.spellFlashRemainingSec > 0) {
+      this.spellFlashRemainingSec = Math.max(0, this.spellFlashRemainingSec - dt);
+      const lifeRatio = this.spellFlashRemainingSec / this.spellFlashTotalSec;
+      this.spellFlashLight.intensity = this.spellFlashBaseIntensity * lifeRatio * lifeRatio;
     }
 
     if (this.trauma > 0) {

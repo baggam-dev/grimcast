@@ -69,6 +69,7 @@ export interface ScheduledEffect {
     | 'reflect_barrier'
     | 'focus'
     | 'meteor'
+    | 'heal'
     | 'basic_bolt';
   readonly resolveAtTick: number;
   readonly sourceCardInstanceIds: readonly number[];
@@ -120,6 +121,7 @@ export type BattleEvent =
       readonly damage: number;
       readonly splashHits: number;
       readonly shieldRestored: number;
+      readonly hpRestored?: number;
     }
   | {
       readonly kind: 'combo_triggered';
@@ -482,6 +484,8 @@ export class BattleState {
         return 'focus';
       case 'meteor':
         return 'meteor';
+      case 'heal':
+        return 'heal';
       default:
         return 'fireball';
     }
@@ -673,6 +677,24 @@ export class BattleState {
           damage: 0,
           splashHits: 0,
           shieldRestored: restored,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'heal') {
+        const beforeHp = this.vitals.hp;
+        this.vitals.hp = Math.min(this.vitals.maxHp, this.vitals.hp + 18);
+        const hpRestored = this.vitals.hp - beforeHp;
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'heal',
+          enemyId: null,
+          pos: null,
+          damage: 0,
+          splashHits: 0,
+          shieldRestored: 0,
+          hpRestored,
         });
         continue;
       }

@@ -53,6 +53,8 @@ function getCardSvg(theme: CardDefinition['theme'], cardId?: string): string {
       return PIXEL_ICONS.wind;
     case 'shield':
       return PIXEL_ICONS.shield;
+    case 'heal':
+      return PIXEL_ICONS.heal;
     case 'arcane':
       return PIXEL_ICONS.arcane;
   }
@@ -845,6 +847,13 @@ export class BattleHud {
           window.innerHeight * 0.62,
           'shield',
         );
+      } else if (evt.hpRestored && evt.hpRestored > 0) {
+        this.spawnFloatingText(
+          `+${evt.hpRestored} HP`,
+          window.innerWidth * 0.5,
+          window.innerHeight * 0.6,
+          'heal',
+        );
       }
     } else if (evt.kind === 'combo_triggered') {
       const pt = evt.pos
@@ -879,7 +888,7 @@ export class BattleHud {
     text: string,
     x: number,
     y: number,
-    variant: 'dmg' | 'heavy' | 'frost' | 'shield' | 'combo' | 'kill' | 'player-hit',
+    variant: 'dmg' | 'heavy' | 'frost' | 'shield' | 'heal' | 'combo' | 'kill' | 'player-hit',
   ): void {
     const el = document.createElement('div');
     el.className = `float-combat-text variant-${variant}`;

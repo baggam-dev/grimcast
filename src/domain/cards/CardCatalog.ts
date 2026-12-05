@@ -104,6 +104,17 @@ const METEOR_DEF: CardDefinition = Object.freeze({
   theme: 'fire',
 });
 
+const HEAL_DEF: CardDefinition = Object.freeze({
+  id: 'heal',
+  nameKo: '치유의 빛',
+  manaCost: 3,
+  targetType: 'self',
+  areaRadius: 0,
+  effects: Object.freeze([Object.freeze({ kind: 'hp_restore', value: 18 })]),
+  shortDescKo: 'HP +18 회복',
+  theme: 'heal',
+});
+
 export const STAGE_B_CARD_CATALOG: Readonly<Record<string, CardDefinition>> = Object.freeze({
   fireball: FIREBALL_DEF,
   inferno: INFERNO_DEF,
@@ -114,6 +125,7 @@ export const STAGE_B_CARD_CATALOG: Readonly<Record<string, CardDefinition>> = Ob
   reflect_barrier: REFLECT_BARRIER_DEF,
   focus: FOCUS_DEF,
   meteor: METEOR_DEF,
+  heal: HEAL_DEF,
 });
 
 export const REWARD_CARD_POOL: readonly string[] = [
@@ -125,6 +137,7 @@ export const REWARD_CARD_POOL: readonly string[] = [
   'reflect_barrier',
   'focus',
   'meteor',
+  'heal',
 ];
 
 export function getStarterDeckDefinitionIds(preset: StarterDeckPreset): readonly string[] {
@@ -138,11 +151,11 @@ export function getStarterDeckDefinitionIds(preset: StarterDeckPreset): readonly
       'frost',
       'tornado',
       'shield_charge',
-      'shield_charge',
+      'heal',
       'reflect_barrier',
     ];
   }
-  // Balanced 10-card Stage C vertical slice starter deck
+  // Balanced 10-card starter deck with 1 HP heal card
   return [
     'fireball',
     'fireball',
@@ -152,7 +165,7 @@ export function getStarterDeckDefinitionIds(preset: StarterDeckPreset): readonly
     'oil',
     'tornado',
     'shield_charge',
-    'shield_charge',
+    'heal',
     'reflect_barrier',
   ];
 }

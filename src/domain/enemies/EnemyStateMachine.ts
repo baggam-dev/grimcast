@@ -162,6 +162,8 @@ export const STAGE_C_ROOM_WAVES: Readonly<Record<string, readonly WaveDefinition
   ],
 };
 
+export const ENEMY_APPROACH_SPEED_SCALE = 0.62;
+
 export function createEnemyFromSpec(id: number, spec: WaveEnemySpawnSpec): EnemyEntity {
   const archetype: EnemyArchetype = spec.archetype ?? 'skeleton';
   const preferredRangeD =
@@ -185,7 +187,7 @@ export function createEnemyFromSpec(id: number, spec: WaveEnemySpawnSpec): Enemy
     alive: true,
     phase: 'approaching',
     preferredRangeD,
-    moveSpeedPerTick: spec.moveSpeedPerSec / TICK_RATE,
+    moveSpeedPerTick: (spec.moveSpeedPerSec * ENEMY_APPROACH_SPEED_SCALE) / TICK_RATE,
     attackDamage: spec.attackDamage,
     windupDurationTicks: Math.round(spec.windupSec * TICK_RATE),
     recoverDurationTicks: Math.round((archetype === 'mage' ? 1.4 : 1.1) * TICK_RATE),
