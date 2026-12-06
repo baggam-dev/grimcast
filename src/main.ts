@@ -142,7 +142,20 @@ dungeon.renderer.setAnimationLoop(() => {
   const snap = controller.getSnapshot();
   const b = controller.getBattleState();
   const inTitle = snap.overlay === 'title';
-  if (!inTitle) {
+  if (inTitle) {
+    dungeon.setDungeonTheme('standard');
+  } else {
+    if (snap.isBossRoom) {
+      const hasGolem = b.enemies.some((e) => e.archetype === 'boss_golem');
+      dungeon.setDungeonTheme(hasGolem ? 'boss_golem' : 'boss_lich');
+    } else if (snap.isEliteRoom) {
+      dungeon.setDungeonTheme('elite');
+    } else if (snap.currentNodeId === 'room_5a') {
+      dungeon.setDungeonTheme('forge');
+    } else {
+      dungeon.setDungeonTheme('standard');
+    }
+
     dungeon.syncEnemies(b.enemies, snap.selection, snap.hoverEnemyId);
     dungeon.syncFieldZones(b.field.zones);
     dungeon.syncEnemyProjectiles(b.enemyProjectiles);

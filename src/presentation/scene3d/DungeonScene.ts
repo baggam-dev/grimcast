@@ -40,6 +40,8 @@ import {
   createTorchFlameTexture,
 } from './PixelTextures.ts';
 
+export type DungeonTheme = 'standard' | 'elite' | 'forge' | 'boss_lich' | 'boss_golem';
+
 interface EnemyVisual {
   readonly id: number;
   readonly archetype: EnemyArchetype;
@@ -47,6 +49,7 @@ interface EnemyVisual {
   readonly spriteMesh: THREE.Mesh;
   readonly spriteMat: THREE.MeshStandardMaterial;
   readonly haloMesh: THREE.Mesh;
+  readonly bossAuraMesh?: THREE.Mesh;
   readonly hpFillMesh: THREE.Mesh;
   readonly telegraphGroup: THREE.Group;
   readonly telegraphFillMesh: THREE.Mesh;
@@ -376,16 +379,92 @@ export class DungeonScene {
     }
   }
 
+  private hemiLight!: THREE.HemisphereLight;
+  private backKeyLight!: THREE.DirectionalLight;
+  private frontFillLight!: THREE.DirectionalLight;
+  private currentTheme: DungeonTheme = 'standard';
+
+  setDungeonTheme(theme: DungeonTheme): void {
+    if (this.currentTheme === theme) return;
+    this.currentTheme = theme;
+
+    const palette: Record<
+      DungeonTheme,
+      { bg: number; fogDensity: number; sky: number; ground: number; back: number; front: number; torch: number }
+    > = {
+      standard: {
+        bg: 0x0b0f1e,
+        fogDensity: 0.048,
+        sky: 0x6d8fd1,
+        ground: 0x1c172b,
+        back: 0x88aaff,
+        front: 0xffd2a1,
+        torch: 0xff9238,
+      },
+      elite: {
+        bg: 0x1a0912,
+        fogDensity: 0.052,
+        sky: 0xd94670,
+        ground: 0x260c18,
+        back: 0xf43f5e,
+        front: 0xfda4af,
+        torch: 0xff4d4d,
+      },
+      forge: {
+        bg: 0x1e0e08,
+        fogDensity: 0.05,
+        sky: 0xfb923c,
+        ground: 0x2b1208,
+        back: 0xf97316,
+        front: 0xfde68a,
+        torch: 0xff6b24,
+      },
+      boss_lich: {
+        bg: 0x100820,
+        fogDensity: 0.054,
+        sky: 0xa855f7,
+        ground: 0x140d2e,
+        back: 0x38bdf8,
+        front: 0xd8b4fe,
+        torch: 0x8b5cf6,
+      },
+      boss_golem: {
+        bg: 0x220a05,
+        fogDensity: 0.054,
+        sky: 0xf97316,
+        ground: 0x300e06,
+        back: 0xef4444,
+        front: 0xfef08a,
+        torch: 0xff4500,
+      },
+    };
+
+    const p = palette[theme];
+    (this.scene.background as THREE.Color).setHex(p.bg);
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.color.setHex(p.bg);
+      this.scene.fog.density = p.fogDensity;
+    }
+    this.hemiLight.color.setHex(p.sky);
+    this.hemiLight.groundColor.setHex(p.ground);
+    this.backKeyLight.color.setHex(p.back);
+    this.frontFillLight.color.setHex(p.front);
+    for (const t of this.torchLights) {
+      t.light.color.setHex(p.torch);
+    }
+  }
+
   private buildLighting(): void {
-    this.scene.add(new THREE.HemisphereLight(0x6d8fd1, 0x1c172b, 1.35));
+    this.hemiLight = new THREE.HemisphereLight(0x6d8fd1, 0x1c172b, 1.35);
+    this.scene.add(this.hemiLight);
 
-    const backKey = new THREE.DirectionalLight(0x88aaff, 1.2);
-    backKey.position.set(0, 7, -14);
-    this.scene.add(backKey);
+    this.backKeyLight = new THREE.DirectionalLight(0x88aaff, 1.2);
+    this.backKeyLight.position.set(0, 7, -14);
+    this.scene.add(this.backKeyLight);
 
-    const frontFill = new THREE.DirectionalLight(0xffd2a1, 0.85);
-    frontFill.position.set(1.5, 4, 2);
-    this.scene.add(frontFill);
+    this.frontFillLight = new THREE.DirectionalLight(0xffd2a1, 0.85);
+    this.frontFillLight.position.set(1.5, 4, 2);
+    this.scene.add(this.frontFillLight);
 
     this.scene.add(this.spellFlashLight);
   }
@@ -596,7 +675,17 @@ export class DungeonScene {
 
       const hpRatio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
       visual.hpFillMesh.scale.x = Math.max(0.01, hpRatio);
-      visual.hpFillMesh.position.x = -(1 - hpRatio) * (enemy.archetype === 'boss' ? 0.68 : 0.42);
+      visual.hpFillMesh.position.x = -(1 - hpRatio) * (isBossArchetype(enemy.archetype) ? 0.68 : 0.42);
+
+      if (visual.bossAuraMesh) {
+        const phase2Active = enemy.bossPhase === 2;
+        visual.bossAuraMesh.visible = phase2Active;
+        if (phase2Active) {
+          visual.bossAuraMesh.rotation.y = this.elapsedSec * 1.45;
+          const auraPulse = 1.0 + Math.sin(this.elapsedSec * 5.2) * 0.09;
+          visual.bossAuraMesh.scale.set(auraPulse, 1, auraPulse);
+        }
+      }
 
       const showTelegraph = enemy.phase === 'winding_up';
       visual.telegraphGroup.visible = showTelegraph;
@@ -843,6 +932,23 @@ export class DungeonScene {
 
     group.add(telegraphGroup);
 
+    let bossAuraMesh: THREE.Mesh | undefined;
+    if (isBoss) {
+      const auraGeo = new THREE.PlaneGeometry(3.2, 3.2);
+      auraGeo.rotateX(-Math.PI / 2);
+      const auraMat = new THREE.MeshBasicMaterial({
+        map: this.fireRuneTex,
+        color: archetype === 'boss_golem' ? 0xf97316 : 0xf43f5e,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+      });
+      bossAuraMesh = new THREE.Mesh(auraGeo, auraMat);
+      bossAuraMesh.position.set(0, 0.028, 0);
+      bossAuraMesh.visible = false;
+      group.add(bossAuraMesh);
+    }
+
     return {
       id,
       archetype,
@@ -850,6 +956,7 @@ export class DungeonScene {
       spriteMesh,
       spriteMat: spriteMesh.material as THREE.MeshStandardMaterial,
       haloMesh,
+      bossAuraMesh,
       hpFillMesh,
       telegraphGroup,
       telegraphFillMesh,

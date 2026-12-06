@@ -320,7 +320,7 @@ export class BattleController {
       maxMana: this.config.maxMana,
       manaRegenPerSec: this.battle.getEffectiveManaRegenPerSec(),
       gold: this.run.gold,
-      roomNameKo: node.nameKo,
+      roomNameKo: node.type === 'boss' && bossEntity ? bossEntity.nameKo : node.nameKo,
       currentNodeId: node.id,
       isBossRoom: node.type === 'boss',
       isEliteRoom: node.type === 'elite',

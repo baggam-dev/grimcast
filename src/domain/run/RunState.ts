@@ -97,7 +97,12 @@ export interface MysteryEventChoice {
 }
 
 export interface MysteryEvent {
-  readonly id: 'blood_altar' | 'arcane_mirror' | 'ancient_forge';
+  readonly id:
+    | 'blood_altar'
+    | 'arcane_mirror'
+    | 'ancient_forge'
+    | 'wandering_gambler'
+    | 'ancient_vault';
   readonly titleKo: string;
   readonly loreKo: string;
   readonly choices: readonly MysteryEventChoice[];
@@ -171,6 +176,53 @@ export const MYSTERY_EVENT_CATALOG: readonly MysteryEvent[] = Object.freeze([
         id: 'rest_forge',
         labelKo: '모루 곁에서 휴식',
         descKo: '무료 · HP +25 회복',
+      },
+    ],
+  },
+  {
+    id: 'wandering_gambler',
+    titleKo: '🎲 방랑 마법사의 도박판',
+    loreKo: '후드를 깊이 눌러쓴 방랑 마법사가 황금 주사위를 흔듭니다. 운에 몸을 맡기면 큰 보상이, 실패하면 감전 함정이 기다립니다.',
+    choices: [
+      {
+        id: 'bet_high',
+        labelKo: '과감한 황금 주사위 내기',
+        descKo: '40G → 50% 대성공(+110G + 장비) / 50% 꽝(HP -8)',
+        goldCost: 40,
+      },
+      {
+        id: 'trade_card',
+        labelKo: '수상한 주문 변이 의뢰',
+        descKo: '25G → 덱 카드 1장을 연쇄 번개 또는 메테오로 변이',
+        goldCost: 25,
+      },
+      {
+        id: 'walk_away',
+        labelKo: '정중히 사양하고 지나가기',
+        descKo: '안전 · 바닥에서 +10G 줍기',
+      },
+    ],
+  },
+  {
+    id: 'ancient_vault',
+    titleKo: '🗝 고대 유물 보관소',
+    loreKo: '봉인된 석관 앞에 마력 자물쇠가 걸려 있습니다. 무리해서 열면 반동을 입지만 강력한 유물을 얻을 수 있습니다.',
+    choices: [
+      {
+        id: 'crack_seal',
+        labelKo: '봉인 강제 해제',
+        descKo: 'HP -15 → 미보유 아티팩트 1종 획득 (보유 시 +80G)',
+        hpCost: 15,
+      },
+      {
+        id: 'absorb_mana',
+        labelKo: '봉인 잔류 마력 흡수',
+        descKo: '무료 · HP +18 회복 & +20G',
+      },
+      {
+        id: 'take_scroll',
+        labelKo: '고대 두루마리 회수',
+        descKo: '무료 · 연쇄 번개 또는 마력 흡수 1장 획득',
       },
     ],
   },
@@ -644,6 +696,59 @@ export class RunState {
         const before = this.hp;
         this.hp = Math.min(this.maxHp, this.hp + 25);
         messageKo = `🔥 모루 곁에서 HP +${this.hp - before} 회복`;
+      }
+    } else if (evt.id === 'wandering_gambler') {
+      if (choiceId === 'bet_high') {
+        if (this.rng.next() < 0.5) {
+          this.gold += 110;
+          const eqName = grantRandomEquipment();
+          messageKo = eqName
+            ? `🎲 대성공! +110G & 장비 [${eqName}] 획득!`
+            : '🎲 대성공! +110G 획득!';
+        } else {
+          this.hp = Math.max(1, this.hp - 8);
+          messageKo = '⚡ 꽝! 감전 함정에 걸려 HP -8 피해를 입었습니다';
+        }
+      } else if (choiceId === 'trade_card') {
+        const targetCard = this.rng.next() < 0.5 ? 'chain_lightning' : 'meteor';
+        if (this.deckDefinitionIds.length > 0) {
+          const idx = Math.floor(this.rng.next() * this.deckDefinitionIds.length);
+          this.deckDefinitionIds[idx] = targetCard;
+        } else {
+          this.deckDefinitionIds.push(targetCard);
+        }
+        messageKo =
+          targetCard === 'chain_lightning'
+            ? '🎲 주문 변이 성공! [연쇄 번개] 획득'
+            : '🎲 주문 변이 성공! [메테오] 획득';
+      } else {
+        this.gold += 10;
+        messageKo = '🪙 도박판 옆에서 +10G를 주웠습니다';
+      }
+    } else if (evt.id === 'ancient_vault') {
+      if (choiceId === 'crack_seal') {
+        const unowned = SHOP_ARTIFACT_POOL.filter((id) => !this.ownedArtifactIds.includes(id));
+        if (unowned.length > 0) {
+          this.rng.shuffle(unowned);
+          const artId = unowned[0];
+          this.ownedArtifactIds.push(artId);
+          messageKo = `🗝 봉인 해제 성공! 유물 [${ARTIFACT_CATALOG[artId].nameKo}] 획득!`;
+        } else {
+          this.gold += 80;
+          messageKo = '🗝 모든 유물을 보유 중이라 금화 +80G를 회수했습니다';
+        }
+      } else if (choiceId === 'absorb_mana') {
+        const before = this.hp;
+        this.hp = Math.min(this.maxHp, this.hp + 18);
+        this.gold += 20;
+        messageKo = `✨ 봉인 마력 흡수! HP +${this.hp - before} 회복 & +20G`;
+      } else {
+        const scrollCard = this.rng.next() < 0.5 ? 'chain_lightning' : 'siphon';
+        this.deckDefinitionIds.push(scrollCard);
+        messageKo =
+          scrollCard === 'chain_lightning'
+            ? '📜 고대 두루마리에서 [연쇄 번개]를 습득했습니다!'
+            : '📜 고대 두루마리에서 [마력 흡수]를 습득했습니다!';
       }
     }
 

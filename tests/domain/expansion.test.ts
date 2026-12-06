@@ -496,4 +496,41 @@ describe('Dungeon Expansion (7-tier map, Goblin, Heal card, Room Modifiers)', ()
     expect(skelB.alive).toBe(false);
     expect(battle.vitals.shield).toBe(shieldBeforeDeflect + 3);
   });
+
+  it('resolves new Mystery Events (wandering_gambler and ancient_vault) cleanly', () => {
+    const run = new RunState({ seed: 7777 });
+    run.gold = 100;
+    run.hp = 80;
+
+    // Test wandering_gambler walk_away (+10G)
+    run.activeEvent = {
+      id: 'wandering_gambler',
+      titleKo: '🎲 방랑 마법사의 도박판',
+      loreKo: '',
+      choices: [
+        { id: 'bet_high', labelKo: '', descKo: '', goldCost: 40 },
+        { id: 'trade_card', labelKo: '', descKo: '', goldCost: 25 },
+        { id: 'walk_away', labelKo: '', descKo: '' },
+      ],
+    };
+    const r1 = run.resolveEventChoice('walk_away');
+    expect(r1.ok).toBe(true);
+    expect(run.gold).toBe(110);
+
+    // Test ancient_vault absorb_mana (+18 HP, +20G)
+    run.activeEvent = {
+      id: 'ancient_vault',
+      titleKo: '🗝 고대 유물 보관소',
+      loreKo: '',
+      choices: [
+        { id: 'crack_seal', labelKo: '', descKo: '', hpCost: 15 },
+        { id: 'absorb_mana', labelKo: '', descKo: '' },
+        { id: 'take_scroll', labelKo: '', descKo: '' },
+      ],
+    };
+    const r2 = run.resolveEventChoice('absorb_mana');
+    expect(r2.ok).toBe(true);
+    expect(run.hp).toBe(98);
+    expect(run.gold).toBe(130);
+  });
 });
