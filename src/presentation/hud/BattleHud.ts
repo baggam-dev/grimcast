@@ -115,6 +115,10 @@ export class BattleHud {
   private draftSwapCountEl!: HTMLElement;
   private draftSwapBarEl!: HTMLElement;
   private draftSwapChoicesEl!: HTMLElement;
+  private deckOverlayEl!: HTMLElement;
+  private deckTabsEl!: HTMLElement;
+  private deckGridEl!: HTMLElement;
+  private deckEmptyEl!: HTMLElement;
   private guideOverlayEl!: HTMLElement;
   private continueOverlayEl!: HTMLElement;
   private continueSummaryEl!: HTMLElement;
@@ -256,10 +260,17 @@ export class BattleHud {
 
         <div class="hand-dock" data-hud-interactive="true">
           <div class="left-controls" data-hud-interactive="true">
-            <div class="side-pile" data-hud-interactive="true">
+            <button
+              type="button"
+              class="side-pile side-pile-btn"
+              data-el="draw-pile-btn"
+              data-testid="draw-pile-btn"
+              data-hud-interactive="true"
+              title="드로우 더미 보기"
+            >
               <span>드로우</span>
               <strong data-el="draw-count" data-testid="draw-count">5</strong>
-            </div>
+            </button>
             <button
               type="button"
               class="bolt-btn"
@@ -294,9 +305,16 @@ export class BattleHud {
                 취소
               </button>
             </div>
-            <div class="side-pile compact" data-hud-interactive="true">
+            <button
+              type="button"
+              class="side-pile compact side-pile-btn"
+              data-el="discard-pile-btn"
+              data-testid="discard-pile-btn"
+              data-hud-interactive="true"
+              title="버림 더미 보기"
+            >
               <span>버림 <strong data-el="discard-count" data-testid="discard-count">0</strong></span>
-            </div>
+            </button>
           </div>
         </div>
       </footer>
@@ -422,6 +440,23 @@ export class BattleHud {
             >
               ⚔️ 이 덱으로 던전 입장
             </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- In-Battle Draw / Discard / Full Deck Viewer Modal -->
+      <div class="modal-backdrop" data-el="deck-overlay" data-testid="deck-overlay" data-hud-interactive="true">
+        <div class="modal-card xwide deck-modal-card" data-hud-interactive="true">
+          <h3>🃏 내 덱 &amp; 더미 확인</h3>
+          <div class="deck-tabs" data-el="deck-tabs">
+            <button type="button" class="deck-tab-btn" data-deck-tab="draw" data-testid="deck-tab-draw" data-hud-interactive="true">드로우 더미</button>
+            <button type="button" class="deck-tab-btn" data-deck-tab="discard" data-testid="deck-tab-discard" data-hud-interactive="true">버림 더미</button>
+            <button type="button" class="deck-tab-btn" data-deck-tab="all" data-testid="deck-tab-all" data-hud-interactive="true">전체 덱</button>
+          </div>
+          <div class="deck-grid" data-el="deck-grid" data-testid="deck-grid"></div>
+          <div class="deck-empty" data-el="deck-empty">이 더미에 남은 카드가 없습니다.</div>
+          <div class="modal-actions horizontal">
+            <button type="button" class="primary-btn" data-el="close-deck-btn" data-testid="close-deck-btn" data-hud-interactive="true">닫기 (전투 재개)</button>
           </div>
         </div>
       </div>
@@ -680,6 +715,10 @@ export class BattleHud {
     this.draftSwapCountEl = this.query('[data-el="draft-swap-count"]');
     this.draftSwapBarEl = this.query('[data-el="draft-swap-bar"]');
     this.draftSwapChoicesEl = this.query('[data-el="draft-swap-choices"]');
+    this.deckOverlayEl = this.query('[data-el="deck-overlay"]');
+    this.deckTabsEl = this.query('[data-el="deck-tabs"]');
+    this.deckGridEl = this.query('[data-el="deck-grid"]');
+    this.deckEmptyEl = this.query('[data-el="deck-empty"]');
     this.guideOverlayEl = this.query('[data-el="guide-overlay"]');
     this.continueOverlayEl = this.query('[data-el="continue-overlay"]');
     this.continueSummaryEl = this.query('[data-el="continue-summary"]');
@@ -710,6 +749,26 @@ export class BattleHud {
           this.controller.recordUiBlockedClick('hud-bottom-empty');
         }
       });
+    });
+
+    this.query('[data-el="draw-pile-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openDeckModal('draw');
+    });
+    this.query('[data-el="discard-pile-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openDeckModal('discard');
+    });
+    this.deckTabsEl.querySelectorAll<HTMLButtonElement>('[data-deck-tab]').forEach((btn) => {
+      btn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        const tab = btn.dataset.deckTab as 'draw' | 'discard' | 'all' | undefined;
+        if (tab) this.controller.setDeckViewTab(tab);
+      });
+    });
+    this.query('[data-el="close-deck-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.resumeBattle();
     });
 
     this.titleContinueBtnEl.addEventListener('pointerdown', (e) => {
@@ -1298,6 +1357,7 @@ export class BattleHud {
     // Overlays visibility
     this.titleOverlayEl.classList.toggle('visible', snap.overlay === 'title');
     this.draftOverlayEl.classList.toggle('visible', snap.overlay === 'draft');
+    this.deckOverlayEl.classList.toggle('visible', snap.overlay === 'deck');
     this.guideOverlayEl.classList.toggle('visible', snap.overlay === 'guide');
     this.continueOverlayEl.classList.toggle('visible', snap.overlay === 'continue');
     this.pauseOverlayEl.classList.toggle('visible', snap.overlay === 'pause');
@@ -1359,11 +1419,16 @@ export class BattleHud {
     const draftSig = snap.starterDraft
       ? `${snap.starterDraft.deckDefinitionIds.join(',')}|${snap.starterDraft.rerollsRemaining}|${snap.starterDraft.swapsRemaining}|${snap.starterDraft.selectedSlotIndex}|${snap.starterDraft.swapCandidates.join(',')}`
       : '';
+    const deckSig =
+      snap.overlay === 'deck'
+        ? `${snap.deckViewTab}:${snap.drawPileIds.join(',')}:${snap.discardPileIds.join(',')}:${snap.deckDefinitionIds.join(',')}`
+        : '';
     const equipSig = `${EQUIPMENT_SLOTS.map((s) => snap.equipped[s] ?? '').join(',')}|${snap.inventoryEquipmentIds.join(',')}|${snap.ownedArtifactIds.join(',')}|${snap.canSwapEquipment}|${snap.activeShopEquipment.map((e) => `${e.id}:${e.purchased}`).join(',')}|${snap.activeShopArtifact ? `${snap.activeShopArtifact.id}:${snap.activeShopArtifact.purchased}` : ''}`;
-    const modalSig = `${snap.overlay}:${snap.gold}:${snap.hp}:${snap.deckDefinitionIds.length}:${snap.currentNodeId}:${snap.discoveredCombos.join(',')}:${snap.shopRemoveUsed}:${snap.shopHealUsed}:${equipSig}:${draftSig}`;
+    const modalSig = `${snap.overlay}:${snap.gold}:${snap.hp}:${snap.deckDefinitionIds.length}:${snap.currentNodeId}:${snap.discoveredCombos.join(',')}:${snap.shopRemoveUsed}:${snap.shopHealUsed}:${equipSig}:${draftSig}:${deckSig}`;
     if (modalSig !== this.lastModalSignature) {
       this.lastModalSignature = modalSig;
       if (snap.overlay === 'draft') this.renderDraftModal(snap);
+      if (snap.overlay === 'deck') this.renderDeckModal(snap);
       if (snap.overlay === 'reward') this.renderRewardModal(snap);
       if (snap.overlay === 'route') this.renderRouteModal(snap);
       if (snap.overlay === 'shop') this.renderShopModal(snap);
@@ -1371,6 +1436,55 @@ export class BattleHud {
       if (snap.overlay === 'codex') this.renderCodexModal(snap);
       if (snap.overlay === 'equipment') this.renderEquipmentModal(snap);
       if (snap.overlay === 'result') this.renderResultModal(snap);
+    }
+  }
+
+  private renderDeckModal(snap: BattleHudSnapshot): void {
+    const drawTab = this.deckTabsEl.querySelector<HTMLButtonElement>('[data-deck-tab="draw"]');
+    const discardTab = this.deckTabsEl.querySelector<HTMLButtonElement>('[data-deck-tab="discard"]');
+    const allTab = this.deckTabsEl.querySelector<HTMLButtonElement>('[data-deck-tab="all"]');
+    if (drawTab) {
+      drawTab.textContent = `드로우 더미 (${snap.drawPileIds.length})`;
+      drawTab.classList.toggle('active', snap.deckViewTab === 'draw');
+    }
+    if (discardTab) {
+      discardTab.textContent = `버림 더미 (${snap.discardPileIds.length})`;
+      discardTab.classList.toggle('active', snap.deckViewTab === 'discard');
+    }
+    if (allTab) {
+      allTab.textContent = `전체 덱 (${snap.deckDefinitionIds.length})`;
+      allTab.classList.toggle('active', snap.deckViewTab === 'all');
+    }
+
+    const ids =
+      snap.deckViewTab === 'draw'
+        ? snap.drawPileIds
+        : snap.deckViewTab === 'discard'
+          ? snap.discardPileIds
+          : snap.deckDefinitionIds;
+
+    const counts = new Map<string, number>();
+    for (const id of ids) {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+
+    this.deckGridEl.innerHTML = '';
+    this.deckEmptyEl.classList.toggle('visible', counts.size === 0);
+
+    for (const [defId, count] of counts.entries()) {
+      const def = snap.catalog[defId];
+      if (!def) continue;
+      const isPair = Boolean(def.fusionResultId && count >= 2);
+      const card = document.createElement('div');
+      card.className = `draft-card theme-${def.theme} ${isPair ? 'paired' : ''}`;
+      card.innerHTML = `
+        <span class="deck-card-count">×${count}</span>
+        <span class="draft-card-cost">${def.manaCost}</span>
+        <div class="card-icon">${getCardSvg(def.theme, def.id)}</div>
+        <strong>${def.nameKo}</strong>
+        <span class="draft-card-desc">${def.shortDescKo}</span>
+      `;
+      this.deckGridEl.appendChild(card);
     }
   }
 

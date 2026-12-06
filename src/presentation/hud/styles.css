@@ -2215,6 +2215,85 @@ body {
   margin-top: 2px;
 }
 
+/* Interactive Draw/Discard Pile Buttons & Deck Viewer Modal */
+.side-pile-btn {
+  cursor: pointer;
+  color: inherit;
+  font-family: inherit;
+  transition: border-color 120ms ease, transform 100ms ease, box-shadow 120ms ease;
+}
+
+.side-pile-btn:hover {
+  border-color: var(--gold);
+  box-shadow: 0 0 10px rgba(230, 191, 106, 0.32);
+  transform: translateY(-1px);
+}
+
+.deck-modal-card {
+  width: min(680px, 94vw);
+  max-height: 90dvh;
+  padding: 12px 14px;
+  gap: 8px;
+}
+
+.deck-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.deck-tab-btn {
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid #475569;
+  background: rgba(15, 23, 42, 0.9);
+  color: var(--text-sub);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.deck-tab-btn.active {
+  border-color: var(--gold);
+  background: rgba(120, 82, 24, 0.45);
+  color: #fef08a;
+}
+
+.deck-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 52dvh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.deck-card-count {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(120, 82, 24, 0.88);
+  color: #fef08a;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.deck-empty {
+  display: none;
+  padding: 20px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.deck-empty.visible {
+  display: block;
+}
+
+
 
 
 

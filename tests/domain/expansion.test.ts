@@ -449,4 +449,51 @@ describe('Dungeon Expansion (7-tier map, Goblin, Heal card, Room Modifiers)', ()
     expect(sawLightningFusion).toBe(true);
     expect(battle2.enemies.every((e) => e.hp === 30 && e.slowFactor >= 0.5)).toBe(true);
   });
+
+  it('triggers parry_ring (+1.5 mana & -0.6s cooldown), storm_heart (6 AoE on reflect), and blood_chalice (+3 shield on kill)', () => {
+    const battle = new BattleState({
+      seed: 5555,
+      artifactIds: ['parry_ring', 'storm_heart', 'blood_chalice'],
+      waves: [
+        {
+          waveNumber: 1,
+          enemies: [
+            { nameKo: '해골 A', archetype: 'skeleton', x: -0.2, d: 0.14, maxHp: 40, attackDamage: 10, moveSpeedPerSec: 0, windupSec: 2.0 },
+            { nameKo: '해골 B', archetype: 'skeleton', x: 0.25, d: 0.55, maxHp: 6, attackDamage: 10, moveSpeedPerSec: 0, windupSec: 2.0 },
+          ],
+        },
+      ],
+    });
+    battle.mana = 3.0;
+    battle.vitals.shield = 10;
+
+    // 1) Just Parry with parry_ring -> +1.5 mana & shorter cooldown (< 66 ticks)
+    const skelA = battle.enemies[0];
+    const skelB = battle.enemies[1];
+    skelA.phase = 'winding_up';
+    skelA.windupProgressTicks = Math.ceil(skelA.windupDurationTicks * 0.7);
+    battle.enqueueCommand({ kind: 'active_strike', enemyId: skelA.id });
+    battle.stepTick();
+    expect(battle.mana).toBeGreaterThanOrEqual(4.5);
+    expect(battle.parryCooldownTicks).toBeLessThanOrEqual(48);
+
+    // 2) Active projectile deflect with storm_heart -> 6 AoE dmg to all enemies (kills 6-HP skelB)
+    //    AND killing skelB triggers blood_chalice (+3 shield!)
+    const shieldBeforeDeflect = battle.vitals.shield;
+    const hpABeforeDeflect = skelA.hp;
+    battle.enemyProjectiles.push({
+      id: 77,
+      originEnemyId: skelA.id,
+      x: 0.0,
+      d: 0.35,
+      damage: 12,
+      speedPerTick: 0.02,
+      reflected: false,
+    });
+    battle.enqueueCommand({ kind: 'deflect_projectile', projectileId: 77 });
+    battle.stepTick();
+    expect(skelA.hp).toBe(hpABeforeDeflect - 6);
+    expect(skelB.alive).toBe(false);
+    expect(battle.vitals.shield).toBe(shieldBeforeDeflect + 3);
+  });
 });

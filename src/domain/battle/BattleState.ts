@@ -668,6 +668,33 @@ export class BattleState {
       comboId: 'projectile_reflect',
       pos: { x: proj.x, d: proj.d },
     });
+    this.triggerStormHeartShockwave();
+  }
+
+  private triggerStormHeartShockwave(): void {
+    if (!this.artifacts.has('storm_heart')) return;
+    let totalDamage = 0;
+    let hitCount = 0;
+    for (const enemy of this.enemies) {
+      if (!enemy.alive) continue;
+      const res = applyDamageToEnemy(enemy, 6, { isDirectProjectile: false });
+      totalDamage += res.dealt;
+      this.totalDamageDealt += res.dealt;
+      hitCount += 1;
+      if (res.killed) this.onEnemyKilled(enemy);
+    }
+    if (hitCount > 0) {
+      this.tickEvents.push({
+        kind: 'effect_hit',
+        tick: this.currentTick,
+        effectKind: 'chain_lightning',
+        enemyId: null,
+        pos: { x: 0, d: 0.65 },
+        damage: totalDamage,
+        splashHits: hitCount,
+        shieldRestored: 0,
+      });
+    }
   }
 
   private handleActiveStrikeCommand(enemyId: number): void {
@@ -691,7 +718,12 @@ export class BattleState {
       this.totalDamageDealt += res.dealt;
       if (res.killed) this.onEnemyKilled(target);
       const shieldRestored = restorePlayerShield(this.vitals, PARRY_SHIELD_GAIN, this.stats.shieldCap);
-      this.parryCooldownTicks = PARRY_COOLDOWN_TICKS;
+      let cooldownTicks = PARRY_COOLDOWN_TICKS;
+      if (this.artifacts.has('parry_ring')) {
+        this.mana = Math.min(this.config.maxMana, this.mana + 1.5);
+        cooldownTicks = Math.max(24, PARRY_COOLDOWN_TICKS - Math.round(0.6 * TICK_RATE));
+      }
+      this.parryCooldownTicks = cooldownTicks;
       this.tickEvents.push({
         kind: 'counter_parry',
         tick: this.currentTick,
@@ -1375,6 +1407,9 @@ export class BattleState {
 
   private onEnemyKilled(enemy: EnemyEntity): void {
     this.enemiesSlain += 1;
+    if (this.roomStatus === 'active' && this.artifacts.has('blood_chalice')) {
+      restorePlayerShield(this.vitals, 3, this.stats.shieldCap);
+    }
     this.tickEvents.push({
       kind: 'enemy_died',
       tick: this.currentTick,
@@ -1550,6 +1585,7 @@ export class BattleState {
               comboId: 'projectile_reflect',
               pos: { x: p.x, d: p.d },
             });
+            this.triggerStormHeartShockwave();
             continue;
           }
 

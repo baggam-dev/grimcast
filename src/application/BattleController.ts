@@ -77,6 +77,7 @@ export type OverlayMode =
   | 'none'
   | 'title'
   | 'draft'
+  | 'deck'
   | 'guide'
   | 'continue'
   | 'pause'
@@ -88,6 +89,8 @@ export type OverlayMode =
   | 'codex'
   | 'equipment'
   | 'result';
+
+export type DeckViewTab = 'draw' | 'discard' | 'all';
 
 export interface SavedRunPreview {
   readonly roomNameKo: string;
@@ -127,6 +130,9 @@ export interface BattleHudSnapshot {
   readonly handSlots: readonly (CardInstance | null)[];
   readonly drawCount: number;
   readonly discardCount: number;
+  readonly drawPileIds: readonly string[];
+  readonly discardPileIds: readonly string[];
+  readonly deckViewTab: DeckViewTab;
   readonly discardCooldownSec: number;
   readonly reflectWindowSec: number;
   readonly focusBuffSec: number;
@@ -187,6 +193,7 @@ export class BattleController {
 
   private overlay: OverlayMode = 'title';
   private returnOverlay: OverlayMode = 'none';
+  private deckViewTab: DeckViewTab = 'draw';
   private pendingSave: { data: RunSaveData; recoveredFromBackup: boolean } | null = null;
   private userSettings: UserSettings;
   private runStats: RunStats;
@@ -330,6 +337,9 @@ export class BattleController {
       handSlots: this.battle.deck.handSlots,
       drawCount: this.battle.deck.drawPile.length,
       discardCount: this.battle.deck.discardPile.length,
+      drawPileIds: this.battle.deck.drawPile.map((c) => c.definitionId),
+      discardPileIds: this.battle.deck.discardPile.map((c) => c.definitionId),
+      deckViewTab: this.deckViewTab,
       discardCooldownSec: this.battle.discardCooldownTicks / TICK_RATE,
       reflectWindowSec: this.battle.reflectWindowTicks / TICK_RATE,
       focusBuffSec: this.battle.focusBuffTicks / TICK_RATE,
@@ -1024,6 +1034,25 @@ export class BattleController {
     this.overlay = 'route';
     this.persistAtSafeBoundary('route');
     this.statusMessage = '💾 상점을 나섰습니다 — 다음 방을 선택하세요';
+    this.emitSnapshot();
+  }
+
+  openDeckModal(tab: DeckViewTab = 'draw'): void {
+    if (this.overlay === 'title' || this.overlay === 'draft') return;
+    if (this.overlay !== 'deck' && this.overlay !== 'codex' && this.overlay !== 'equipment') {
+      this.returnOverlay = this.overlay;
+    }
+    this.deckViewTab = tab;
+    this.clock.setPaused(true);
+    this.overlay = 'deck';
+    this.sound.playSelect();
+    this.emitSnapshot();
+  }
+
+  setDeckViewTab(tab: DeckViewTab): void {
+    if (this.deckViewTab === tab) return;
+    this.deckViewTab = tab;
+    this.sound.playSelect();
     this.emitSnapshot();
   }
 
