@@ -60,7 +60,8 @@ export type BattleCommand =
   | { readonly kind: 'discard'; readonly instanceId: number }
   | { readonly kind: 'basic_bolt'; readonly enemyId?: number }
   | { readonly kind: 'deflect_projectile'; readonly projectileId: number }
-  | { readonly kind: 'active_strike'; readonly enemyId: number };
+  | { readonly kind: 'active_strike'; readonly enemyId: number }
+  | { readonly kind: 'quick_parry' };
 
 export interface ScheduledEffect {
   readonly id: number;
@@ -234,7 +235,7 @@ const BASIC_BOLT_COOLDOWN_TICKS = 27; // 0.9s
 const BASIC_BOLT_DAMAGE = 4;
 const ACTIVE_BOLT_COOLDOWN_TICKS = 24; // 0.8s
 const PARRY_COOLDOWN_TICKS = 66; // 2.2s
-export const PARRY_TIMING_RATIO = 0.6; // final 40% of enemy windup = golden parry timing
+export const PARRY_TIMING_RATIO = 0.5; // final 50% of enemy windup = golden parry timing
 const PARRY_COUNTER_DAMAGE = 8;
 const PARRY_SHIELD_GAIN = 4;
 const REFLECT_WINDOW_TICKS = 42; // 1.4s
@@ -444,6 +445,8 @@ export class BattleState {
         this.handleDeflectProjectileCommand(cmd.projectileId);
       } else if (cmd.kind === 'active_strike') {
         this.handleActiveStrikeCommand(cmd.enemyId);
+      } else if (cmd.kind === 'quick_parry') {
+        this.handleQuickParryCommand();
       }
     }
   }
@@ -721,8 +724,9 @@ export class BattleState {
       if (res.killed) this.onEnemyKilled(target);
       const shieldRestored = restorePlayerShield(this.vitals, PARRY_SHIELD_GAIN, this.stats.shieldCap);
       let cooldownTicks = PARRY_COOLDOWN_TICKS;
+      const manaGain = this.artifacts.has('parry_ring') ? 2.0 : 0.5;
+      this.mana = Math.min(this.config.maxMana, this.mana + manaGain);
       if (this.artifacts.has('parry_ring')) {
-        this.mana = Math.min(this.config.maxMana, this.mana + 1.5);
         cooldownTicks = Math.max(24, PARRY_COOLDOWN_TICKS - Math.round(0.6 * TICK_RATE));
       }
       this.parryCooldownTicks = cooldownTicks;
@@ -749,6 +753,39 @@ export class BattleState {
       target: { kind: 'enemy', enemyId: target.id },
       fallbackPos: { x: target.x, d: target.d },
     });
+  }
+
+  /**
+   * One-button quick defense (Spacebar / Parry button tap):
+   * 1) Deflects the closest incoming unreflected enemy projectile (even while a card is selected!)
+   * 2) Otherwise executes a Just Parry counter on the enemy furthest into golden windup timing.
+   */
+  private handleQuickParryCommand(): void {
+    const incoming = this.enemyProjectiles
+      .filter((p) => !p.reflected)
+      .sort((a, b) => a.d - b.d || a.id - b.id)[0];
+    if (incoming) {
+      this.handleDeflectProjectileCommand(incoming.id);
+      return;
+    }
+
+    if (this.parryCooldownTicks > 0) return;
+    const parryTarget = this.enemies
+      .filter(
+        (e) =>
+          e.alive &&
+          e.phase === 'winding_up' &&
+          e.windupDurationTicks > 0 &&
+          e.windupProgressTicks / e.windupDurationTicks >= PARRY_TIMING_RATIO,
+      )
+      .sort(
+        (a, b) =>
+          b.windupProgressTicks / b.windupDurationTicks -
+            a.windupProgressTicks / a.windupDurationTicks || a.d - b.d,
+      )[0];
+    if (parryTarget) {
+      this.handleActiveStrikeCommand(parryTarget.id);
+    }
   }
 
   private advanceResourcesAndTimers(): void {

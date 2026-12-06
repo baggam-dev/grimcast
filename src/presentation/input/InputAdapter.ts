@@ -101,9 +101,19 @@ export class InputAdapter {
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+        return;
+      }
 
       if (e.key === 'Escape') {
         this.controller.handleCancel();
+        return;
+      }
+
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        this.controller.handleQuickParry();
         return;
       }
 

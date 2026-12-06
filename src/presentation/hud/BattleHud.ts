@@ -260,7 +260,16 @@ export class BattleHud {
             <div class="mana-pips" data-el="mana-pips"></div>
             <span class="mana-regen" data-el="mana-regen"></span>
           </div>
-          <span class="parry-badge ready" data-el="parry-badge" data-testid="parry-badge">⚡ 패링 준비</span>
+          <button
+            type="button"
+            class="parry-badge ready"
+            data-el="parry-badge"
+            data-testid="parry-badge"
+            data-hud-interactive="true"
+            title="Space 키 또는 탭으로 즉시 패링/투사체 쳐내기"
+          >
+            ⚡ 패링 [Space]
+          </button>
           <span class="mana-warn" data-el="mana-warn"></span>
         </div>
 
@@ -506,16 +515,16 @@ export class BattleHud {
           <h3>📖 Grimcast 조작 &amp; 전투 가이드</h3>
           <div class="guide-grid">
             <div class="guide-card">
-              <strong>1. 드래그 &amp; 숫자키(1~5)</strong>
-              <p>카드를 전장으로 드래그해 즉시 시전하거나, 숫자키 <b>1~5</b>(또는 탭)로 선택한 뒤 목표 지점을 클릭하세요.</p>
+              <strong>1. 전술 슬로모션 &amp; 숫자키(1~5)</strong>
+              <p>카드를 선택·드래그하는 동안 <b>시간이 0.35배로 느려져</b> 여유롭게 조준할 수 있습니다. 드래그 또는 <b>1~5</b>키 후 목표 클릭으로 시전하세요.</p>
             </div>
             <div class="guide-card">
-              <strong>2. 액티브 패링 &amp; 투사체 쳐내기</strong>
-              <p>카드를 선택하지 않은 상태에서 <b>날아오는 적 투사체</b>를 클릭/탭하면 즉시 반사(+0.5 마나)! <b>황금 경고</b>가 뜬 적을 클릭하면 <b>저스트 패링</b>(공격 차단+넉백+실드), 평소 적 클릭 시 <b>무료 기본 마탄</b>이 발사됩니다.</p>
+              <strong>2. 원버튼 패링 [Space] &amp; 투사체 쳐내기</strong>
+              <p><b>Space 키</b> 또는 하단 <b>⚡ 패링</b> 버튼을 누르면 카드를 든 상태에서도 즉시 투사체를 쳐내거나 <b>황금 경고</b> 적을 <b>저스트 패링</b>(차단+넉백+실드+마나 0.5)합니다.</p>
             </div>
             <div class="guide-card">
-              <strong>3. 비인접 동일 카드 합성</strong>
-              <p>손패에 같은 <b>화염구 2장</b>이 있으면 연속 선택(또는 숫자키 연속 입력)해 <b>인페르노(비용 4)</b>로 합성합니다.</p>
+              <strong>3. 비인접 동일 카드 합성 (★합성)</strong>
+              <p>손패에 같은 카드가 2장 모이면 <b>★합성</b> 배지가 빛납니다. 두 카드를 연속 선택하면 <b>인페르노·뇌전 폭풍</b> 등 상위 주문으로 합성됩니다.</p>
             </div>
             <div class="guide-card">
               <strong>4. 원소 연계 &amp; 방패병 파훼</strong>
@@ -611,9 +620,9 @@ export class BattleHud {
           <div class="setting-row">
             <span>마나 회복</span>
             <div class="seg-group" data-group="manaRegenPerSec">
-              <button type="button" data-val="0.8">0.8/s</button>
               <button type="button" data-val="1">1.0/s</button>
-              <button type="button" data-val="1.25">1.25/s</button>
+              <button type="button" data-val="1.35">1.35/s</button>
+              <button type="button" data-val="1.7">1.7/s</button>
             </div>
           </div>
           <div class="setting-row">
@@ -792,6 +801,11 @@ export class BattleHud {
           this.controller.recordUiBlockedClick('hud-bottom-empty');
         }
       });
+    });
+
+    this.parryBadgeEl.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.handleQuickParry();
     });
 
     this.query('[data-el="draw-pile-btn"]').addEventListener('pointerdown', (e) => {
@@ -1318,7 +1332,7 @@ export class BattleHud {
     const parryReady = snap.parryCooldownSec <= 0;
     this.parryBadgeEl.classList.toggle('ready', parryReady);
     this.parryBadgeEl.textContent = parryReady
-      ? '⚡ 패링 준비'
+      ? '⚡ 패링 [Space]'
       : `⚡ 패링 ${snap.parryCooldownSec.toFixed(1)}s`;
     this.manaWarnEl.textContent = snap.manaShortageWarning ?? '';
     this.manaWarnEl.classList.toggle('visible', snap.manaShortageWarning !== null);
@@ -1357,14 +1371,22 @@ export class BattleHud {
       this.fusionBannerEl.textContent = `★ 합성 준비: ${snap.selection.definition.nameKo} (비용 ${snap.selection.definition.manaCost}) ★`;
     }
 
+    const handCounts = new Map<string, number>();
+    for (const slot of snap.handSlots) {
+      if (!slot) continue;
+      handCounts.set(slot.definitionId, (handCounts.get(slot.definitionId) ?? 0) + 1);
+    }
+
     this.cardsRowEl.querySelectorAll<HTMLButtonElement>('.spell-card').forEach((btn) => {
       const id = Number(btn.dataset.instanceId);
       const defId = btn.dataset.cardId ?? '';
       const def = snap.catalog[defId];
       if (!def) return;
       const isSel = selectedIds.includes(id);
+      const canFusePair = Boolean(def.fusionResultId && (handCounts.get(defId) ?? 0) >= 2);
       btn.classList.toggle('selected', isSel);
       btn.classList.toggle('fused', isSel && isFusion);
+      btn.classList.toggle('fusion-pair-ready', canFusePair);
       btn.classList.toggle('insufficient', snap.mana < def.manaCost);
     });
 
@@ -1390,6 +1412,7 @@ export class BattleHud {
     }
 
     this.root.classList.toggle('is-title-mode', snap.overlay === 'title');
+    this.root.classList.toggle('is-slowmo', snap.isTacticalSlowMo);
     this.root.classList.toggle('high-contrast', snap.userSettings.highContrast);
     this.promptEl.classList.toggle(
       'hints-hidden',
@@ -2136,6 +2159,7 @@ export class BattleHud {
       btn.dataset.cardId = def.id;
       btn.innerHTML = `
         <span class="card-hotkey">${slotIdx + 1}</span>
+        <span class="card-fusion-tag">★합성</span>
         <span class="card-cost">${def.manaCost}</span>
         <span class="card-icon">${getCardSvg(def.theme, def.id)}</span>
         <span class="card-name">${def.nameKo}</span>

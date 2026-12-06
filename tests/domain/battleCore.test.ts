@@ -47,7 +47,7 @@ describe('Stage B Pure Domain Combat Core (UT-01 ~ UT-15)', () => {
       true,
     );
     expect(battle.deck.findHandSlotIndex(card.instanceId)).not.toBe(-1);
-    expect(battle.mana).toBeCloseTo(1.5 + 1 / TICK_RATE, 4);
+    expect(battle.mana).toBeCloseTo(1.5 + battle.stats.manaRegenPerSec / TICK_RATE, 4);
   });
 
   it('UT-02: rejects cast targeting a dead enemy without auto-retargeting another enemy', () => {
@@ -163,7 +163,7 @@ describe('Stage B Pure Domain Combat Core (UT-01 ~ UT-15)', () => {
     const ev1 = battle.stepTick();
     expect(ev1.some((e) => e.kind === 'discard_succeeded')).toBe(true);
     // Only natural 1-tick mana regen occurred, no bonus mana from discard
-    expect(battle.mana).toBeCloseTo(4.0 + 1 / TICK_RATE, 4);
+    expect(battle.mana).toBeCloseTo(4.0 + battle.stats.manaRegenPerSec / TICK_RATE, 4);
     // Command tick sets 90 and Step 2 decrements 1 => 89 remaining ticks (90 ticks total = 3.0s)
     expect(battle.discardCooldownTicks).toBe(89);
 

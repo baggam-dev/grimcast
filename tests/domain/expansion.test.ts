@@ -578,4 +578,46 @@ describe('Dungeon Expansion (7-tier map, Goblin, Heal card, Room Modifiers)', ()
     const evts = bossBattle.stepTick();
     expect(evts.some((e) => e.kind === 'boss_phase_changed')).toBe(true);
   });
+
+  it('executes one-button quick_parry (deflects incoming projectile first, else parries golden enemy with +0.5 mana)', () => {
+    const battle = new BattleState({
+      seed: 9191,
+      waves: [
+        {
+          waveNumber: 1,
+          enemies: [
+            { nameKo: '해골 병사', archetype: 'skeleton', x: 0.0, d: 0.14, maxHp: 40, attackDamage: 10, moveSpeedPerSec: 0, windupSec: 2.0 },
+          ],
+        },
+      ],
+    });
+    battle.mana = 3.0;
+    const skel = battle.enemies[0];
+    skel.phase = 'winding_up';
+    // 52% progress is valid under widened 50% parry timing!
+    skel.windupProgressTicks = Math.ceil(skel.windupDurationTicks * 0.52);
+
+    // 1) With an incoming projectile present, quick_parry deflects the projectile first
+    battle.enemyProjectiles.push({
+      id: 404,
+      originEnemyId: skel.id,
+      x: 0.0,
+      d: 0.4,
+      damage: 12,
+      speedPerTick: 0.02,
+      reflected: false,
+    });
+    battle.enqueueCommand({ kind: 'quick_parry' });
+    const evts1 = battle.stepTick();
+    expect(evts1.some((e) => e.kind === 'projectile_reflected' && e.activeDeflect)).toBe(true);
+    expect(battle.parryCooldownTicks).toBe(0); // deflecting projectile does not consume parry cooldown
+    battle.enemyProjectiles.length = 0;
+
+    // 2) With no projectile, quick_parry executes Just Parry on the golden enemy (+0.5 base mana)
+    const manaBefore = battle.mana;
+    battle.enqueueCommand({ kind: 'quick_parry' });
+    const evts2 = battle.stepTick();
+    expect(evts2.some((e) => e.kind === 'counter_parry')).toBe(true);
+    expect(battle.mana).toBeGreaterThanOrEqual(manaBefore + 0.5);
+  });
 });

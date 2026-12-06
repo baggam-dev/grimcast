@@ -396,7 +396,7 @@ export function createEnemyFromSpec(id: number, spec: WaveEnemySpawnSpec): Enemy
     attackDamage: spec.attackDamage,
     windupDurationTicks: Math.round(spec.windupSec * TICK_RATE),
     recoverDurationTicks: Math.round(
-      (archetype === 'mage' || archetype === 'priest' ? 1.4 : 1.1) * TICK_RATE,
+      (archetype === 'mage' || archetype === 'priest' ? 1.85 : 1.6) * TICK_RATE,
     ),
     windupProgressTicks: 0,
     recoverRemainingTicks: 0,

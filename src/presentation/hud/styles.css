@@ -380,9 +380,12 @@ body {
 }
 
 .mana-row {
+  position: relative;
+  z-index: 6;
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-bottom: 10px;
 }
 
 .mana-strip {
@@ -2373,6 +2376,52 @@ body {
   padding: 2px 7px !important;
   font-size: 10px !important;
 }
+
+/* Tactical Slow-Mo (0.35x bullet-time while aiming/selecting a card) */
+#hud-root.is-slowmo::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  box-shadow: inset 0 0 46px rgba(56, 189, 248, 0.34);
+  transition: box-shadow 140ms ease;
+}
+
+.parry-badge {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.parry-badge:active {
+  transform: scale(0.95);
+}
+
+/* Auto-highlight fusion-eligible pairs in hand */
+.spell-card.fusion-pair-ready {
+  border-color: #fb923c;
+  box-shadow: 0 0 10px rgba(251, 146, 60, 0.36);
+}
+
+.spell-card .card-fusion-tag {
+  display: none;
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(234, 88, 12, 0.9);
+  color: #fef08a;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1.3;
+  pointer-events: none;
+}
+
+.spell-card.fusion-pair-ready .card-fusion-tag {
+  display: inline-block;
+}
+
 
 
 

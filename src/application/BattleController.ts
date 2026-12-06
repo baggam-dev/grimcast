@@ -149,6 +149,7 @@ export interface BattleHudSnapshot {
   readonly catalog: Readonly<Record<string, CardDefinition>>;
   readonly selection: SelectionState;
   readonly isDraggingCard: boolean;
+  readonly isTacticalSlowMo: boolean;
   readonly hoverLogical: LogicalPos | null;
   readonly hoverEnemyId: number | null;
   readonly statusMessage: string;
@@ -358,6 +359,11 @@ export class BattleController {
       catalog: this.battle.catalog,
       selection: this.selection,
       isDraggingCard: this.isDraggingCard,
+      isTacticalSlowMo:
+        this.overlay === 'none' &&
+        !this.clock.isPaused() &&
+        this.battle.roomStatus === 'active' &&
+        (this.selection.kind === 'selected' || this.isDraggingCard),
       hoverLogical: this.hoverLogical,
       hoverEnemyId: this.hoverEnemyId,
       statusMessage: this.statusMessage,
@@ -407,7 +413,13 @@ export class BattleController {
     const prevFocusTenth = Math.ceil((this.battle.focusBuffTicks / TICK_RATE) * 10);
     const prevParryTenth = Math.ceil((this.battle.parryCooldownTicks / TICK_RATE) * 10);
 
-    const { steps } = this.clock.advance(dtSec, () => {
+    const isAimingSlowMo =
+      this.overlay === 'none' &&
+      this.battle.roomStatus === 'active' &&
+      (this.selection.kind === 'selected' || this.isDraggingCard);
+    const effectiveDtSec = isAimingSlowMo ? dtSec * 0.35 : dtSec;
+
+    const { steps } = this.clock.advance(effectiveDtSec, () => {
       const events = this.battle.stepTick();
       for (const evt of events) {
         this.handleDomainEvent(evt);
@@ -751,6 +763,14 @@ export class BattleController {
     this.isDraggingCard = false;
     this.emitSnapshot();
     return true;
+  }
+
+  handleQuickParry(): void {
+    this.sound.unlock();
+    if (this.clock.isPaused() || this.battle.roomStatus !== 'active' || this.overlay !== 'none') {
+      return;
+    }
+    this.battle.enqueueCommand({ kind: 'quick_parry' });
   }
 
   handleSelfCastZoneTap(): boolean {

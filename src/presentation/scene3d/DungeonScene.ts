@@ -696,7 +696,7 @@ export class DungeonScene {
         );
         visual.telegraphFillMesh.scale.x = progress;
         visual.telegraphFillMesh.position.x = -(1 - progress) * 0.42;
-        const inParryWindow = progress >= 0.6;
+        const inParryWindow = progress >= 0.5;
         if (inParryWindow) {
           visual.telegraphFillMat.color.setHex(0xfde047);
         } else if (enemy.archetype === 'skeleton' || enemy.archetype === 'goblin' || enemy.archetype === 'shieldbearer') {

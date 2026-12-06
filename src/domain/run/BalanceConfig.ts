@@ -28,7 +28,7 @@ export interface BalanceConfig {
 export const DEFAULT_BALANCE_CONFIG: BalanceConfig = {
   startShieldMode: 'full_30',
   starterDeckPreset: 'balanced_4_3',
-  manaRegenPerSec: 1.0,
+  manaRegenPerSec: 1.35,
   basicBoltEnabled: false,
   maxHp: 100,
   maxShield: 30,

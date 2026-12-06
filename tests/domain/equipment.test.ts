@@ -22,7 +22,7 @@ describe('Stage D-M1: 4-Slot Equipment & StatCalculator', () => {
     expect(base.spellPower).toBe(0);
     expect(base.maxShield).toBe(30);
     expect(base.shieldCap).toBe(30);
-    expect(base.manaRegenPerSec).toBe(1.0);
+    expect(base.manaRegenPerSec).toBe(DEFAULT_BALANCE_CONFIG.manaRegenPerSec);
 
     const upgraded = calculatePlayerStats(
       { ...DEFAULT_BALANCE_CONFIG, startShieldMode: 'overshield_allowed' },
@@ -36,7 +36,10 @@ describe('Stage D-M1: 4-Slot Equipment & StatCalculator', () => {
     expect(upgraded.spellPower).toBe(12);
     expect(upgraded.maxShield).toBe(50);
     expect(upgraded.shieldCap).toBe(75);
-    expect(upgraded.manaRegenPerSec).toBe(1.5);
+    expect(upgraded.manaRegenPerSec).toBeCloseTo(
+      DEFAULT_BALANCE_CONFIG.manaRegenPerSec + 0.5,
+      2,
+    );
     expect(upgraded.areaRadiusBonus).toBe(0.05);
     expect(upgraded.shieldRestoreBonus).toBe(3);
   });
@@ -76,7 +79,7 @@ describe('Stage D-M1: 4-Slot Equipment & StatCalculator', () => {
     const stats = calculatePlayerStats(DEFAULT_BALANCE_CONFIG, {
       staff: 'ember_staff', // +4 sp
       robe: 'runed_robe', // +12 maxShield -> 42
-      grimoire: 'flow_grimoire', // +0.25 manaRegen -> 1.25/s
+      grimoire: 'flow_grimoire', // +0.25 manaRegen -> 1.60/s
       trinket: 'bastion_brooch', // +10 maxShield -> 52, +4 shieldRestore
     });
 
@@ -102,10 +105,10 @@ describe('Stage D-M1: 4-Slot Equipment & StatCalculator', () => {
     expect(battle.vitals.maxShield).toBe(52);
     expect(battle.vitals.shield).toBe(52);
 
-    // Verify mana regen reflects +0.25/s (1.25/s over 30 ticks = +1.25 mana)
+    // Verify mana regen reflects +0.25/s over 30 ticks
     battle.mana = 5;
     for (let i = 0; i < 30; i++) battle.stepTick();
-    expect(battle.mana).toBeCloseTo(6.25, 2);
+    expect(battle.mana).toBeCloseTo(5 + DEFAULT_BALANCE_CONFIG.manaRegenPerSec + 0.25, 2);
 
     // Fireball base 18 + spellPower 4 = 22 damage
     battle.deck.handSlots[0] = { instanceId: 801, definitionId: 'fireball' };
@@ -136,7 +139,10 @@ describe('Stage D-M1: 4-Slot Equipment & StatCalculator', () => {
     });
 
     expect(stats.maxShield).toBe(18);
-    expect(stats.manaRegenPerSec).toBe(1.55);
+    expect(stats.manaRegenPerSec).toBeCloseTo(
+      DEFAULT_BALANCE_CONFIG.manaRegenPerSec + 0.55,
+      2,
+    );
     expect(stats.spellPower).toBe(-3);
     expect(stats.fusionDamageBonus).toBe(10);
     expect(stats.fusionRadiusBonus).toBe(0.16);
