@@ -5,10 +5,12 @@ import type {
 import type { BattleEvent } from '../../domain/battle/BattleState.ts';
 import type { CardDefinition } from '../../domain/cards/types.ts';
 import { ROOM_MODIFIER_META } from '../../domain/enemies/EnemyStateMachine.ts';
-import type {
-  BalanceConfig,
-  StartShieldMode,
-  StarterDeckPreset,
+import {
+  ASCENSION_META,
+  type AscensionLevel,
+  type BalanceConfig,
+  type StartShieldMode,
+  type StarterDeckPreset,
 } from '../../domain/run/BalanceConfig.ts';
 import { ARTIFACT_CATALOG } from '../../domain/equipment/ArtifactCatalog.ts';
 import {
@@ -110,6 +112,9 @@ export class BattleHud {
   private titleContinueBtnEl!: HTMLButtonElement;
   private titleStartBtnEl!: HTMLButtonElement;
   private draftOverlayEl!: HTMLElement;
+  private draftAscGroupEl!: HTMLElement;
+  private draftAscDescEl!: HTMLElement;
+  private draftSeedInputEl!: HTMLInputElement;
   private draftGridEl!: HTMLElement;
   private draftRerollBtnEl!: HTMLButtonElement;
   private draftSwapCountEl!: HTMLElement;
@@ -123,6 +128,7 @@ export class BattleHud {
   private continueOverlayEl!: HTMLElement;
   private continueSummaryEl!: HTMLElement;
   private pauseOverlayEl!: HTMLElement;
+  private pauseSubEl!: HTMLElement;
   private settingsOverlayEl!: HTMLElement;
   private rewardOverlayEl!: HTMLElement;
   private rewardGridEl!: HTMLElement;
@@ -406,6 +412,39 @@ export class BattleHud {
             </div>
           </div>
 
+          <div class="draft-meta-row" data-hud-interactive="true">
+            <div class="asc-bar">
+              <div class="asc-group" data-el="draft-asc-group">
+                <button type="button" class="asc-btn" data-asc="0" data-testid="asc-btn-0" data-hud-interactive="true">일반</button>
+                <button type="button" class="asc-btn" data-asc="1" data-testid="asc-btn-1" data-hud-interactive="true">A1</button>
+                <button type="button" class="asc-btn" data-asc="2" data-testid="asc-btn-2" data-hud-interactive="true">A2</button>
+                <button type="button" class="asc-btn" data-asc="3" data-testid="asc-btn-3" data-hud-interactive="true">A3</button>
+              </div>
+              <span class="asc-desc" data-el="draft-asc-desc">표준 던전 난이도</span>
+            </div>
+            <div class="draft-seed-box">
+              <span class="draft-seed-label">시드</span>
+              <input
+                type="text"
+                class="draft-seed-input"
+                data-el="draft-seed-input"
+                data-testid="draft-seed-input"
+                data-hud-interactive="true"
+                maxlength="12"
+                placeholder="#2026"
+              />
+              <button
+                type="button"
+                class="secondary-btn draft-seed-apply"
+                data-el="draft-seed-apply"
+                data-testid="draft-seed-apply"
+                data-hud-interactive="true"
+              >
+                적용
+              </button>
+            </div>
+          </div>
+
           <div class="draft-grid" data-el="draft-grid" data-testid="draft-grid"></div>
 
           <div class="draft-swap-bar" data-el="draft-swap-bar" data-testid="draft-swap-bar">
@@ -505,7 +544,7 @@ export class BattleHud {
       <div class="modal-backdrop" data-el="pause-overlay" data-testid="pause-overlay" data-hud-interactive="true">
         <div class="modal-card" data-hud-interactive="true">
           <h3>일시정지</h3>
-          <p class="modal-sub">전투 시계(30Hz)가 정지되었습니다.</p>
+          <p class="modal-sub" data-el="pause-sub">전투 시계(30Hz)가 정지되었습니다.</p>
           <div class="modal-actions">
             <button type="button" class="primary-btn" data-el="resume-btn" data-testid="resume-btn" data-hud-interactive="true">계속하기</button>
             <button type="button" class="secondary-btn" data-el="pause-guide-btn" data-testid="pause-guide-btn" data-hud-interactive="true">📖 조작 가이드</button>
@@ -710,6 +749,9 @@ export class BattleHud {
     this.titleContinueBtnEl = this.query('[data-el="title-continue-btn"]') as HTMLButtonElement;
     this.titleStartBtnEl = this.query('[data-el="title-start-btn"]') as HTMLButtonElement;
     this.draftOverlayEl = this.query('[data-el="draft-overlay"]');
+    this.draftAscGroupEl = this.query('[data-el="draft-asc-group"]');
+    this.draftAscDescEl = this.query('[data-el="draft-asc-desc"]');
+    this.draftSeedInputEl = this.query('[data-el="draft-seed-input"]') as HTMLInputElement;
     this.draftGridEl = this.query('[data-el="draft-grid"]');
     this.draftRerollBtnEl = this.query('[data-el="draft-reroll-btn"]') as HTMLButtonElement;
     this.draftSwapCountEl = this.query('[data-el="draft-swap-count"]');
@@ -723,6 +765,7 @@ export class BattleHud {
     this.continueOverlayEl = this.query('[data-el="continue-overlay"]');
     this.continueSummaryEl = this.query('[data-el="continue-summary"]');
     this.pauseOverlayEl = this.query('[data-el="pause-overlay"]');
+    this.pauseSubEl = this.query('[data-el="pause-sub"]');
     this.settingsOverlayEl = this.query('[data-el="settings-overlay"]');
     this.rewardOverlayEl = this.query('[data-el="reward-overlay"]');
     this.rewardGridEl = this.query('[data-el="reward-grid"]');
@@ -778,6 +821,25 @@ export class BattleHud {
     this.titleStartBtnEl.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       this.controller.enterNewRunFromTitle();
+    });
+    this.draftAscGroupEl.querySelectorAll<HTMLButtonElement>('[data-asc]').forEach((btn) => {
+      btn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        const level = Number(btn.dataset.asc) as AscensionLevel;
+        if (level === 0 || level === 1 || level === 2 || level === 3) {
+          this.controller.setAscensionLevel(level);
+        }
+      });
+    });
+    this.draftSeedInputEl.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        this.controller.applyDraftSeed(this.draftSeedInputEl.value);
+      }
+    });
+    this.query('[data-el="draft-seed-apply"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.applyDraftSeed(this.draftSeedInputEl.value);
     });
     this.draftRerollBtnEl.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -1416,8 +1478,13 @@ export class BattleHud {
       `;
     }
 
+    if (snap.overlay === 'pause') {
+      const asc = (snap.config.ascensionLevel ?? 0) as AscensionLevel;
+      this.pauseSubEl.textContent = `시드 #${snap.runSeed} · ${ASCENSION_META[asc].labelKo} · 전투 시계 정지`;
+    }
+
     const draftSig = snap.starterDraft
-      ? `${snap.starterDraft.deckDefinitionIds.join(',')}|${snap.starterDraft.rerollsRemaining}|${snap.starterDraft.swapsRemaining}|${snap.starterDraft.selectedSlotIndex}|${snap.starterDraft.swapCandidates.join(',')}`
+      ? `${snap.starterDraft.deckDefinitionIds.join(',')}|${snap.starterDraft.rerollsRemaining}|${snap.starterDraft.swapsRemaining}|${snap.starterDraft.selectedSlotIndex}|${snap.starterDraft.swapCandidates.join(',')}|${snap.config.ascensionLevel ?? 0}|${snap.runSeed}`
       : '';
     const deckSig =
       snap.overlay === 'deck'
@@ -1491,6 +1558,15 @@ export class BattleHud {
   private renderDraftModal(snap: BattleHudSnapshot): void {
     const draft = snap.starterDraft;
     if (!draft) return;
+
+    const asc = (snap.config.ascensionLevel ?? 0) as AscensionLevel;
+    this.draftAscGroupEl.querySelectorAll<HTMLButtonElement>('[data-asc]').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.asc) === asc);
+    });
+    this.draftAscDescEl.textContent = ASCENSION_META[asc].descKo;
+    if (document.activeElement !== this.draftSeedInputEl) {
+      this.draftSeedInputEl.value = String(snap.runSeed);
+    }
 
     this.draftRerollBtnEl.disabled = draft.rerollsRemaining <= 0;
     this.draftRerollBtnEl.textContent = `🎲 전체 리롤 (${draft.rerollsRemaining}/3)`;
@@ -1883,10 +1959,12 @@ export class BattleHud {
 
   private renderResultModal(snap: BattleHudSnapshot): void {
     const t = snap.runTotals;
+    const asc = (snap.config.ascensionLevel ?? 0) as AscensionLevel;
     this.resultTitleEl.textContent = snap.isRunVictory
       ? '✦ 보스 격파 — 런 클리어! ✦'
       : '전투 패배';
     this.resultStatsEl.innerHTML = `
+      <div><span>런 시드 / 난이도</span><strong>#${snap.runSeed} · ${ASCENSION_META[asc].labelKo}</strong></div>
       <div><span>돌파한 전투방</span><strong>${t.roomsCleared}방</strong></div>
       <div><span>총 카드 시전 / 합성</span><strong>${t.cardsCast}회 / ${t.fusionsCast}회</strong></div>
       <div><span>기름 점화 / 투사체 반사</span><strong>${t.ignitionsTriggered}회 / ${t.reflectionsTriggered}회</strong></div>

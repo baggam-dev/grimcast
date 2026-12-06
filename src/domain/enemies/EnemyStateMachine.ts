@@ -292,10 +292,20 @@ function hashNodeSeed(nodeId: string, seed: number): number {
 /**
  * Deterministically rolls a fun tactical room modifier for mid/late combat & elite rooms.
  */
-export function rollRoomModifier(nodeId: string, seed: number): RoomModifierId {
-  if (nodeId === 'room_1' || nodeId === 'boss_room') return 'none';
+export function rollRoomModifier(
+  nodeId: string,
+  seed: number,
+  ascensionLevel = 0,
+): RoomModifierId {
+  if (nodeId === 'boss_room') return 'none';
+  if (nodeId === 'room_1' && ascensionLevel < 3) return 'none';
   const rng = new SeededRng(hashNodeSeed(nodeId, seed));
   const roll = rng.next();
+  if (ascensionLevel >= 3) {
+    if (roll < 0.34) return 'oil_spill';
+    if (roll < 0.67) return 'mana_surge';
+    return 'horde_ambush';
+  }
   if (roll < 0.28) return 'oil_spill';
   if (roll < 0.56) return 'mana_surge';
   if (roll < 0.8) return 'horde_ambush';
@@ -305,28 +315,33 @@ export function rollRoomModifier(nodeId: string, seed: number): RoomModifierId {
 /**
  * Builds seeded wave formations with horizontal jitter, goblin flanker variety,
  * seeded boss variant (even seed = Lich Lord, odd seed = Lava Golem Lord),
+ * ascension scaling (A1: +15% HP, A2: +2 dmg),
  * and room-modifier adjustments (e.g. horde_ambush reinforcement, mana_surge +2 enemy dmg).
  */
 export function buildWavesForRoom(
   waveKey: string,
   seed: number,
   modifier: RoomModifierId = 'none',
+  ascensionLevel = 0,
 ): readonly WaveDefinition[] {
   const baseWaves =
     waveKey === 'boss_room' && Math.abs(seed) % 2 === 1
       ? BOSS_LAVA_GOLEM_WAVES
       : (STAGE_C_ROOM_WAVES[waveKey] ?? STAGE_C_ROOM_WAVES.room_1);
   const rng = new SeededRng(hashNodeSeed(`${waveKey}:${modifier}`, seed));
+  const hpMult = ascensionLevel >= 1 ? 1.15 : 1.0;
+  const ascDmg = ascensionLevel >= 2 ? 2 : 0;
 
   return baseWaves.map((wave) => {
     const enemies: WaveEnemySpawnSpec[] = wave.enemies.map((spec) => {
       const arch = spec.archetype ?? 'skeleton';
       const jitterX = isBossArchetype(arch) ? 0 : (rng.next() - 0.5) * 0.22;
       const clampedX = Math.max(-0.74, Math.min(0.74, Number((spec.x + jitterX).toFixed(2))));
-      const extraDmg = modifier === 'mana_surge' ? 2 : 0;
+      const extraDmg = (modifier === 'mana_surge' ? 2 : 0) + ascDmg;
       return {
         ...spec,
         x: clampedX,
+        maxHp: Math.round(spec.maxHp * hpMult),
         attackDamage: spec.attackDamage + extraDmg,
       };
     });
@@ -338,8 +353,8 @@ export function buildWavesForRoom(
         archetype: 'goblin',
         x: flankX,
         d: 0.94,
-        maxHp: 26,
-        attackDamage: 10,
+        maxHp: Math.round(26 * hpMult),
+        attackDamage: 10 + ascDmg,
         moveSpeedPerSec: 0.165,
         windupSec: 2.1,
       });

@@ -19,6 +19,7 @@ import {
 } from '../equipment/StatCalculator.ts';
 import {
   DEFAULT_BALANCE_CONFIG,
+  getEffectiveMaxHpForConfig,
   type BalanceConfig,
 } from './BalanceConfig.ts';
 import {
@@ -454,8 +455,9 @@ export class RunState {
     this.seed = options?.seed ?? 2026;
     this.config = options?.config ?? DEFAULT_BALANCE_CONFIG;
     this.rng = new SeededRng(this.seed);
-    this.hp = this.config.maxHp;
-    this.maxHp = this.config.maxHp;
+    const effectiveMaxHp = getEffectiveMaxHpForConfig(this.config);
+    this.hp = effectiveMaxHp;
+    this.maxHp = effectiveMaxHp;
     this.deckDefinitionIds = options?.deckDefinitionIds
       ? [...options.deckDefinitionIds]
       : [...getStarterDeckDefinitionIds(this.config.starterDeckPreset)];
@@ -490,7 +492,7 @@ export class RunState {
   getModifierForNode(nodeId: string): RoomModifierId {
     const node = this.getNode(nodeId);
     if (node.type !== 'combat' && node.type !== 'elite') return 'none';
-    return rollRoomModifier(nodeId, this.seed);
+    return rollRoomModifier(nodeId, this.seed, this.config.ascensionLevel ?? 0);
   }
 
   completeCurrentCombatRoom(remainingHp: number): {
@@ -507,6 +509,9 @@ export class RunState {
 
     const modifier = this.getModifierForNode(node.id);
     let goldAwarded = node.rewardGold + ROOM_MODIFIER_META[modifier].bonusGold;
+    if ((this.config.ascensionLevel ?? 0) >= 1 && (node.type === 'elite' || node.type === 'boss')) {
+      goldAwarded = Math.round(goldAwarded * 1.2);
+    }
     let artifactAwarded: ArtifactId | null = null;
     if (node.type === 'elite') {
       const unowned = SHOP_ARTIFACT_POOL.filter((id) => !this.ownedArtifactIds.includes(id));

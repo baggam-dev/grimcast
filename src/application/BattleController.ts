@@ -25,6 +25,7 @@ import type {
 import type { ComputedPlayerStats } from '../domain/equipment/StatCalculator.ts';
 import {
   DEFAULT_BALANCE_CONFIG,
+  type AscensionLevel,
   type BalanceConfig,
 } from '../domain/run/BalanceConfig.ts';
 import {
@@ -381,7 +382,7 @@ export class BattleController {
       clearedNodeIds: [...this.run.clearedNodeIds],
       availableNextNodeIds: this.run.getAvailableNextNodes().map((n) => n.id),
       discoveredCombos: Array.from(this.run.discoveredCombos),
-      runSeed: this.run.seed,
+      runSeed: this.overlay === 'draft' ? this.runSeed : this.run.seed,
       roomModifier: this.battle.roomModifier,
       nodeModifiers,
       castCount: this.castCount,
@@ -815,6 +816,35 @@ export class BattleController {
     }
   }
 
+  setAscensionLevel(level: AscensionLevel): void {
+    if ((this.config.ascensionLevel ?? 0) === level) return;
+    this.config = { ...this.config, ascensionLevel: level };
+    this.sound.playSelect();
+    this.emitSnapshot();
+  }
+
+  applyDraftSeed(seedText: string): void {
+    if (this.overlay !== 'draft') return;
+    const trimmed = seedText.trim();
+    if (!trimmed) return;
+    const parsed = Number.parseInt(trimmed.replace(/^#/, ''), 10);
+    let nextSeed: number;
+    if (Number.isFinite(parsed) && parsed > 0) {
+      nextSeed = parsed & 0x7fffffff;
+    } else {
+      let h = 2166136261;
+      for (let i = 0; i < trimmed.length; i++) {
+        h = Math.imul(h ^ trimmed.charCodeAt(i), 16777619) >>> 0;
+      }
+      nextSeed = (h & 0x7fffffff) || 1;
+    }
+    this.runSeed = nextSeed;
+    this.starterDraft = new StarterDeckDraft(this.runSeed);
+    this.sound.playSelect();
+    this.statusMessage = `🎲 커스텀 시드 #${this.runSeed} 적용!`;
+    this.emitSnapshot();
+  }
+
   selectDraftSlot(slotIndex: number): void {
     if (!this.starterDraft || this.overlay !== 'draft') return;
     if (this.starterDraft.selectSlotForSwap(slotIndex)) {
@@ -1170,7 +1200,8 @@ export class BattleController {
   private startBattleForCurrentNode(): void {
     const node = this.run.getCurrentNode();
     const modifier = this.run.getModifierForNode(node.id);
-    const waves = buildWavesForRoom(node.waveKey ?? 'room_1', this.run.seed, modifier);
+    const asc = this.config.ascensionLevel ?? 0;
+    const waves = buildWavesForRoom(node.waveKey ?? 'room_1', this.run.seed, modifier, asc);
     this.clock = new BattleClock();
     this.battle = new BattleState({
       config: this.config,

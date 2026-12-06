@@ -36,6 +36,7 @@ import {
 } from '../equipment/StatCalculator.ts';
 import {
   DEFAULT_BALANCE_CONFIG,
+  getEffectiveMaxHpForConfig,
   type BalanceConfig,
 } from '../run/BalanceConfig.ts';
 import type { ComboId } from '../run/RunState.ts';
@@ -318,9 +319,10 @@ export class BattleState {
       getStarterDeckDefinitionIds(this.config.starterDeckPreset);
     this.deck = new DeckState(deckIds, this.rng);
 
+    const effectiveMaxHp = getEffectiveMaxHpForConfig(this.config);
     this.vitals = {
-      hp: Math.max(1, Math.min(this.config.maxHp, options?.initialHp ?? this.config.maxHp)),
-      maxHp: this.config.maxHp,
+      hp: Math.max(1, Math.min(effectiveMaxHp, options?.initialHp ?? effectiveMaxHp)),
+      maxHp: effectiveMaxHp,
       shield: getInitialShieldForStats(this.config, this.stats),
       maxShield: this.stats.maxShield,
     };
@@ -1311,9 +1313,10 @@ export class BattleState {
   }
 
   private checkBossPhaseTransition(): void {
+    const threshold = (this.config.ascensionLevel ?? 0) >= 2 ? 0.6 : 0.5;
     for (const enemy of this.enemies) {
       if (!enemy.alive || !isBossArchetype(enemy.archetype) || enemy.bossPhase !== 1) continue;
-      if (enemy.hp <= enemy.maxHp * 0.5) {
+      if (enemy.hp <= enemy.maxHp * threshold) {
         enemy.bossPhase = 2;
         enemy.windupDurationTicks = Math.max(30, Math.round(enemy.windupDurationTicks * 0.78));
         enemy.summonTimerTicks = Math.min(enemy.summonTimerTicks, Math.round(3.5 * TICK_RATE));

@@ -533,4 +533,49 @@ describe('Dungeon Expansion (7-tier map, Goblin, Heal card, Room Modifiers)', ()
     expect(run.hp).toBe(98);
     expect(run.gold).toBe(130);
   });
+
+  it('scales enemy HP/dmg, boss Phase 2 threshold (60%), max HP (85), and forced modifiers across Ascension 1-3', () => {
+    const baseWaves = buildWavesForRoom('room_1', 2026, 'none', 0);
+    const asc2Waves = buildWavesForRoom('room_1', 2026, 'none', 2);
+    expect(asc2Waves[0].enemies[0].maxHp).toBeGreaterThan(baseWaves[0].enemies[0].maxHp);
+    expect(asc2Waves[0].enemies[0].attackDamage).toBe(baseWaves[0].enemies[0].attackDamage + 2);
+
+    // Ascension 3: max HP = 85 and room_1 always gets a non-none modifier
+    const asc3Run = new RunState({
+      seed: 2026,
+      config: {
+        startShieldMode: 'full_30',
+        starterDeckPreset: 'balanced_4_3',
+        manaRegenPerSec: 1.0,
+        basicBoltEnabled: false,
+        maxHp: 100,
+        maxShield: 30,
+        maxOvershield: 45,
+        maxMana: 10,
+        startMana: 5,
+        discardCooldownSec: 3.0,
+        ascensionLevel: 3,
+      },
+    });
+    expect(asc3Run.maxHp).toBe(85);
+    expect(asc3Run.hp).toBe(85);
+    expect(asc3Run.getModifierForNode('room_1')).not.toBe('none');
+
+    // Ascension 2+: Boss triggers Phase 2 at <= 60% HP
+    const bossBattle = new BattleState({
+      seed: 2026,
+      config: { ...asc3Run.config, ascensionLevel: 2 },
+      waves: [
+        {
+          waveNumber: 1,
+          enemies: [
+            { nameKo: '심연의 리치 군주', archetype: 'boss', x: 0.0, d: 0.8, maxHp: 100, attackDamage: 16, moveSpeedPerSec: 0, windupSec: 3.0 },
+          ],
+        },
+      ],
+    });
+    bossBattle.enemies[0].hp = 58; // 58% HP -> Phase 2 on A2 (would still be Phase 1 on A0)
+    const evts = bossBattle.stepTick();
+    expect(evts.some((e) => e.kind === 'boss_phase_changed')).toBe(true);
+  });
 });
