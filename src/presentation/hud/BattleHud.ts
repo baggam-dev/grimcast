@@ -37,7 +37,6 @@ import {
 import {
   getArtifactIconSvg,
   getEquipmentIconSvg,
-  renderApprenticeSilhouetteSvg,
 } from './ItemPixelIcons.ts';
 import {
   renderGuildInteriorCanvas,
@@ -57,6 +56,13 @@ export type BattlefieldSampler = (
 export type LogicalProjector = (pos: LogicalPos) => { x: number; y: number };
 
 const DRAG_THRESHOLD_PX = 10;
+
+const LIA_GUILD_TIPS: readonly string[] = [
+  '리아: "같은 주문 카드 두 장을 차례로 누르면 강력한 [★합성 마법]을 시전할 수 있어요!"',
+  '리아: "적이 투사체를 날릴 때 [Space]나 패링 버튼을 누르면 멋지게 반사할 수 있답니다."',
+  '리아: "바닥에 [기름]을 뿌린 뒤 [화염구]나 [메테오]를 맞추면 화염 연쇄 폭발이 일어나요!"',
+  '리아: "길드 랭크가 오르면 S랭크 [마왕 토벌] 최종 의뢰에도 꼭 도전해 보세요!"',
+];
 
 function getCardSvg(theme: CardDefinition['theme'], cardId?: string): string {
   if (cardId === 'meteor') return PIXEL_ICONS.meteor;
@@ -216,6 +222,7 @@ export class BattleHud {
   private lastPrologueKey = '';
   private prologueFullText = '';
   private prologueTypingDone = true;
+  private liaTipIndex = -1;
 
   constructor(
     root: HTMLElement,
@@ -559,9 +566,30 @@ export class BattleHud {
           </button>
         </header>
 
+        <button
+          type="button"
+          class="guild-board-hotspot"
+          data-el="guild-board-hotspot"
+          data-testid="guild-board-hotspot"
+          data-hud-interactive="true"
+          title="의뢰 게시판 열기"
+        >
+          <span class="gbh-tag">📜 의뢰 게시판</span>
+        </button>
+
         <main class="guild-hub-stage" data-hud-interactive="true">
           <div class="guild-hero-col">
-            <img class="guild-mage-sprite" src="./assets/art/mage_avatar.png" alt="견습 마법사" />
+            <button
+              type="button"
+              class="guild-mage-btn"
+              data-el="guild-mage-btn"
+              data-testid="guild-mage-btn"
+              data-hud-interactive="true"
+              title="장비 관리 열기"
+            >
+              <img class="guild-mage-sprite" src="./assets/art/mage_avatar.png" alt="견습 마법사" />
+              <span class="guild-mage-hint">🎒 장비 정비</span>
+            </button>
             <div class="guild-hero-stats" data-el="guild-hub-stats" data-testid="guild-hub-stats">
               HP 100 · 실드 30 · 덱 10장
             </div>
@@ -580,13 +608,23 @@ export class BattleHud {
               <span class="gaq-sub">F랭크 · 보스: 고블린 왕</span>
             </button>
 
-            <div class="guild-lia-card" data-hud-interactive="true">
+            <button
+              type="button"
+              class="guild-lia-card clickable"
+              data-el="guild-lia-btn"
+              data-testid="guild-lia-btn"
+              data-hud-interactive="true"
+              title="리아와 대화하기"
+            >
               <img class="guild-lia-mini" src="./assets/art/lia_portrait.png" alt="접수원 리아" />
               <div class="guild-lia-bubble">
-                <span class="guild-lia-name">접수원 리아</span>
+                <div class="guild-lia-head">
+                  <span class="guild-lia-name">접수원 리아</span>
+                  <span class="guild-lia-tap">💬 대화</span>
+                </div>
                 <p data-el="guild-hub-lia-quote">준비가 끝나면 언제든 출정 버튼을 눌러 던전으로 향하세요!</p>
               </div>
-            </div>
+            </button>
           </div>
         </main>
 
@@ -658,7 +696,7 @@ export class BattleHud {
           </div>
 
           <div class="npc-dialogue-bar lia" data-hud-interactive="true">
-            <span class="npc-avatar">${PIXEL_ICONS.npcLia}</span>
+            <img class="guild-lia-mini" src="./assets/art/lia_portrait.png" alt="접수원 리아" />
             <span class="npc-speech" data-el="quest-npc-quote"></span>
           </div>
 
@@ -1196,6 +1234,20 @@ export class BattleHud {
     this.guildHubQuestCardEl.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       this.controller.openQuestBoard();
+    });
+    this.query('[data-el="guild-board-hotspot"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openQuestBoard();
+    });
+    this.query('[data-el="guild-mage-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openEquipmentModal();
+    });
+    this.query('[data-el="guild-lia-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.liaTipIndex = (this.liaTipIndex + 1) % LIA_GUILD_TIPS.length;
+      this.guildHubLiaQuoteEl.textContent = LIA_GUILD_TIPS[this.liaTipIndex];
+      this.controller.sound.playSelect();
     });
     this.query('[data-el="guild-quest-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -2083,7 +2135,16 @@ export class BattleHud {
       <strong class="gaq-title">${q.titleKo}</strong>
       <span class="gaq-sub">${q.regionKo} · 보스: ${q.targetBossNameKo}</span>
     `;
-    this.guildHubLiaQuoteEl.textContent = q.npcQuoteKo;
+    this.liaTipIndex = -1;
+    if (snap.lastRunOutcome === 'victory') {
+      this.guildHubLiaQuoteEl.textContent =
+        '리아: "🎉 의뢰 완수를 축하드려요! 길드 명성이 한층 높아졌어요. 다음 의뢰를 확인해 보실래요?"';
+    } else if (snap.lastRunOutcome === 'defeated') {
+      this.guildHubLiaQuoteEl.textContent =
+        '리아: "무사히 돌아오셨군요! 벽난로 앞에서 덱과 장비를 정비하고 다시 도전해 봐요."';
+    } else {
+      this.guildHubLiaQuoteEl.textContent = q.npcQuoteKo;
+    }
   }
 
   private renderQuestBoardModal(snap: BattleHudSnapshot): void {
@@ -2688,7 +2749,7 @@ export class BattleHud {
     avatarBox.className = 'equip-avatar-card';
     const rankInfo = getGuildRank(snap.runStats.victories);
     avatarBox.innerHTML = `
-      ${renderApprenticeSilhouetteSvg()}
+      <img class="equip-mage-avatar" src="./assets/art/mage_avatar.png" alt="견습 마법사" />
       <span class="equip-avatar-rank">${rankInfo.rank}랭크</span>
       <small>${rankInfo.titleKo}</small>
     `;

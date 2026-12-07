@@ -3789,6 +3789,145 @@ body {
   }
 }
 
+/* =====================================================================
+   UI Overhaul M3: Interactive Guild Props + Equipment Avatar + Card Polish
+   ===================================================================== */
+.guild-board-hotspot {
+  position: absolute;
+  left: 30%;
+  top: 29%;
+  width: 21%;
+  height: 30%;
+  z-index: 2;
+  border: 1.5px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 6px;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.guild-board-hotspot .gbh-tag {
+  opacity: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #facc15;
+  background: rgba(12, 14, 26, 0.9);
+  color: #fef08a;
+  font-size: 9.5px;
+  font-weight: 800;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  transform: translateY(2px);
+}
+
+.guild-board-hotspot:hover {
+  border-color: rgba(250, 204, 21, 0.72);
+  background: rgba(250, 204, 21, 0.08);
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.25);
+}
+
+.guild-board-hotspot:hover .gbh-tag {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.guild-mage-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.guild-mage-hint {
+  position: absolute;
+  top: -6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #60a5fa;
+  background: rgba(12, 18, 34, 0.9);
+  color: #bae6fd;
+  font-size: 9px;
+  font-weight: 800;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  pointer-events: none;
+}
+
+.guild-mage-btn:hover .guild-mage-hint {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.guild-mage-btn:hover .guild-mage-sprite {
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 16px rgba(56, 189, 248, 0.55));
+}
+
+.guild-lia-card.clickable {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.guild-lia-card.clickable:hover {
+  border-color: #fde047;
+  transform: translateY(-1px);
+}
+
+.guild-lia-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.guild-lia-tap {
+  font-size: 9px;
+  font-weight: 800;
+  color: #93c5fd;
+}
+
+.equip-mage-avatar {
+  width: 78px;
+  height: auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 8px rgba(56, 189, 248, 0.25));
+}
+
+/* Battle Hand Spell Card Dark-Fantasy Grimoire Polish */
+.spell-card:not(.empty) {
+  outline: 1.5px solid #070912;
+  background:
+    radial-gradient(ellipse at 50% 18%, rgba(255, 255, 255, 0.08) 0%, transparent 62%),
+    linear-gradient(180deg, rgba(28, 34, 58, 0.96) 0%, rgba(12, 16, 30, 0.98) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(254, 240, 138, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 5px 12px rgba(0, 0, 0, 0.72);
+}
+
+.spell-card:not(.empty) .card-cost {
+  border: 1px solid #93c5fd;
+  background: radial-gradient(circle at 35% 30%, #38bdf8 0%, #1d4ed8 72%, #1e3a8a 100%);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.48), 0 2px 4px rgba(0, 0, 0, 0.8);
+}
+
+.spell-card.selected:not(.empty) {
+  box-shadow:
+    inset 0 0 0 1px rgba(254, 240, 138, 0.38),
+    0 0 18px rgba(250, 204, 21, 0.55),
+    0 8px 18px rgba(0, 0, 0, 0.84);
+}
+
 
 
 

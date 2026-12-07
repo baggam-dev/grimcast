@@ -170,6 +170,7 @@ export interface BattleHudSnapshot {
   readonly isRunVictory: boolean;
   readonly paused: boolean;
   readonly overlay: OverlayMode;
+  readonly lastRunOutcome: 'none' | 'victory' | 'defeated';
   readonly prologueLine: PrologueLineSnapshot | null;
   readonly savedRunPreview: SavedRunPreview | null;
   readonly userSettings: UserSettings;
@@ -263,6 +264,7 @@ export class BattleController {
   private selectedQuestId: QuestId = 'goblin_mine';
   private starterDraft: StarterDeckDraft | null = null;
   private isRunVictory = false;
+  private lastRunOutcome: 'none' | 'victory' | 'defeated' = 'none';
   private hoverLogical: LogicalPos | null = null;
   private hoverEnemyId: number | null = null;
   private statusMessage = 'GRIMCAST — 던전에 입장하거나 저장된 런을 이어서 시작하세요';
@@ -405,6 +407,7 @@ export class BattleController {
       isRunVictory: this.isRunVictory,
       paused: this.clock.isPaused(),
       overlay: this.overlay,
+      lastRunOutcome: this.lastRunOutcome,
       prologueLine: currentPrologue,
       savedRunPreview,
       userSettings: { ...this.userSettings },
@@ -1562,6 +1565,7 @@ export class BattleController {
         const res = this.run.completeCurrentCombatRoom(evt.stats.remainingHp);
         if (res.isRunVictory) {
           this.isRunVictory = true;
+          this.lastRunOutcome = 'victory';
           this.overlay = 'result';
           this.saveService.clear();
           const bossTitle = bossEnemy?.nameKo ?? '심연의 군주';
@@ -1585,6 +1589,7 @@ export class BattleController {
         this.clock.setPaused(true);
         this.run.totals.totalDamageDealt += evt.stats.totalDamageDealt;
         this.isRunVictory = false;
+        this.lastRunOutcome = 'defeated';
         this.overlay = 'result';
         this.saveService.clear();
         this.runStats = this.runStatsService.recordRunEnd({
