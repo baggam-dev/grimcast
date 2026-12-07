@@ -205,6 +205,18 @@ export type BattleEvent =
       readonly pos: LogicalPos;
     }
   | {
+      readonly kind: 'wraith_blinked';
+      readonly tick: number;
+      readonly enemyId: number;
+      readonly pos: LogicalPos;
+    }
+  | {
+      readonly kind: 'charger_dashed';
+      readonly tick: number;
+      readonly enemyId: number;
+      readonly pos: LogicalPos;
+    }
+  | {
       readonly kind: 'boss_phase_changed';
       readonly tick: number;
       readonly bossNameKo: string;
@@ -361,7 +373,14 @@ export class BattleState {
   getEffectiveManaRegenPerSec(): number {
     const focusBonus = this.focusBuffTicks > 0 ? FOCUS_MANA_REGEN_BONUS : 0;
     const modBonus = this.roomModifier === 'mana_surge' ? 0.35 : 0;
-    return Number((this.stats.manaRegenPerSec + focusBonus + modBonus).toFixed(2));
+    const frostChill = this.enemies.some(
+      (e) => e.alive && e.archetype === 'boss_frost' && e.bossPhase === 2,
+    )
+      ? -0.25
+      : 0;
+    return Number(
+      Math.max(0.5, this.stats.manaRegenPerSec + focusBonus + modBonus + frostChill).toFixed(2),
+    );
   }
 
   enqueueCommand(cmd: BattleCommand): void {
@@ -1973,9 +1992,28 @@ export class BattleState {
         inOil ? OIL_SLOW_FACTOR : 0,
       );
 
+      if (res.shouldBlink) {
+        this.tickEvents.push({
+          kind: 'wraith_blinked',
+          tick: this.currentTick,
+          enemyId: enemy.id,
+          pos: { x: enemy.x, d: enemy.d },
+        });
+      }
+
+      if (res.chargedDash) {
+        this.tickEvents.push({
+          kind: 'charger_dashed',
+          tick: this.currentTick,
+          enemyId: enemy.id,
+          pos: { x: enemy.x, d: enemy.d },
+        });
+      }
+
       if (res.shouldSummonMinion) {
         const aliveCount = this.enemies.filter((e) => e.alive).length + newSummons.length;
-        if (aliveCount < 4) {
+        const maxCap = enemy.archetype === 'necromancer' ? 5 : 4;
+        if (aliveCount < maxCap) {
           const laneX = this.rng.next() < 0.5 ? -0.46 : 0.46;
           if (enemy.archetype === 'boss_golem') {
             newSummons.push(
@@ -1988,6 +2026,45 @@ export class BattleState {
                 attackDamage: 18,
                 moveSpeedPerSec: 0.165,
                 windupSec: 2.1,
+              }),
+            );
+          } else if (enemy.archetype === 'boss_frost') {
+            newSummons.push(
+              createEnemyFromSpec(this.nextEnemyId++, {
+                nameKo: '소환된 서리 유령',
+                archetype: 'wraith',
+                x: laneX,
+                d: 0.84,
+                maxHp: 28,
+                attackDamage: 12,
+                moveSpeedPerSec: 0.165,
+                windupSec: 2.2,
+              }),
+            );
+          } else if (enemy.archetype === 'boss_demon_lord') {
+            newSummons.push(
+              createEnemyFromSpec(this.nextEnemyId++, {
+                nameKo: '마왕군 돌격 해골',
+                archetype: 'skeleton',
+                x: laneX,
+                d: 0.84,
+                maxHp: 34,
+                attackDamage: 13,
+                moveSpeedPerSec: 0.145,
+                windupSec: 2.3,
+              }),
+            );
+          } else if (enemy.archetype === 'necromancer') {
+            newSummons.push(
+              createEnemyFromSpec(this.nextEnemyId++, {
+                nameKo: '해골 하수인',
+                archetype: 'skeleton',
+                x: laneX,
+                d: Math.max(0.55, enemy.d - 0.12),
+                maxHp: 22,
+                attackDamage: 9,
+                moveSpeedPerSec: 0.135,
+                windupSec: 2.5,
               }),
             );
           } else {

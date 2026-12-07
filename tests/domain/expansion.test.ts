@@ -781,4 +781,67 @@ describe('Dungeon Expansion (7-tier map, Goblin, Heal card, Room Modifiers)', ()
     expect(battle.mana).toBeGreaterThanOrEqual(1.5);
     expect(battle.deck.getHandCards().length).toBe(5);
   });
+
+  it('Phase 2 monsters: charger lunges from mid-range, wraith blinks across lanes, and necromancer summons skeletons', () => {
+    const battle = new BattleState({
+      seed: 9601,
+      waves: [
+        {
+          waveNumber: 1,
+          enemies: [
+            { nameKo: '돌격 기사', archetype: 'charger', x: -0.3, d: 0.52, maxHp: 70, attackDamage: 18, moveSpeedPerSec: 0.2, windupSec: 1.0 },
+            { nameKo: '유령 암살자', archetype: 'wraith', x: 0.45, d: 0.65, maxHp: 40, attackDamage: 12, moveSpeedPerSec: 0.05, windupSec: 2.0 },
+            { nameKo: '심연 강령술사', archetype: 'necromancer', x: 0.0, d: 0.86, maxHp: 45, attackDamage: 12, moveSpeedPerSec: 0.05, windupSec: 3.0 },
+          ],
+        },
+      ],
+    });
+    const charger = battle.enemies[0];
+    const wraith = battle.enemies[1];
+    const necro = battle.enemies[2];
+    const initialWraithX = wraith.x;
+
+    // Force timers close to trigger for crisp deterministic checks
+    wraith.blinkTimerTicks = 2;
+    necro.summonTimerTicks = 2;
+
+    let sawDash = false;
+    let sawBlink = false;
+    for (let i = 0; i < 45; i++) {
+      const evts = battle.stepTick();
+      if (evts.some((e) => e.kind === 'charger_dashed' && e.enemyId === charger.id)) {
+        sawDash = true;
+      }
+      if (evts.some((e) => e.kind === 'wraith_blinked' && e.enemyId === wraith.id)) {
+        sawBlink = true;
+      }
+    }
+
+    expect(sawDash).toBe(true);
+    expect(charger.d).toBeCloseTo(0.16, 2);
+    expect(sawBlink).toBe(true);
+    expect(wraith.x).toBeCloseTo(-initialWraithX, 2);
+    expect(battle.enemies.length).toBeGreaterThan(3); // necromancer summoned skeleton minion
+  });
+
+  it('Phase 2 bosses: Frost Queen spawns on seed%3===0 with Phase 2 chill aura, and Demon Lord spawns on A3 / final quest', () => {
+    const frostWaves = buildWavesForRoom('boss_room', 2028, 'none', 0);
+    expect(frostWaves[0].enemies[0].archetype).toBe('boss_frost');
+    expect(frostWaves[0].enemies[0].nameKo).toBe('빙결의 여왕');
+
+    const frostBattle = new BattleState({ seed: 2028, waves: frostWaves });
+    const baseRegen = frostBattle.getEffectiveManaRegenPerSec();
+    const queen = frostBattle.enemies[0];
+    queen.hp = Math.floor(queen.maxHp * 0.45);
+    frostBattle.stepTick();
+    expect(queen.bossPhase).toBe(2);
+    expect(frostBattle.getEffectiveManaRegenPerSec()).toBeCloseTo(baseRegen - 0.25, 2);
+
+    const demonWavesA3 = buildWavesForRoom('boss_room', 2026, 'none', 3);
+    expect(demonWavesA3[0].enemies[0].archetype).toBe('boss_demon_lord');
+    expect(demonWavesA3[0].enemies[0].nameKo).toBe('심연의 마왕');
+
+    const demonWavesQuest = buildWavesForRoom('boss_demon_lord', 2026, 'none', 0);
+    expect(demonWavesQuest[0].enemies[0].archetype).toBe('boss_demon_lord');
+  });
 });

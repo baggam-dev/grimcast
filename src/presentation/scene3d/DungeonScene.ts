@@ -26,10 +26,14 @@ import {
   createBossLichSpriteTexture,
   createBrazierFlameTexture,
   createBrazierStandTexture,
+  createChargerSpriteTexture,
+  createDemonLordBossSpriteTexture,
   createEmissiveFromAlbedo,
+  createFrostQueenBossSpriteTexture,
   createGoblinSpriteTexture,
   createLavaGolemBossSpriteTexture,
   createMageSpriteTexture,
+  createNecromancerSpriteTexture,
   createPriestSpriteTexture,
   createRangedTelegraphTexture,
   createRuneCircleTexture,
@@ -44,6 +48,7 @@ import {
   createTelegraphIconTexture,
   createTitlePortalArchTexture,
   createTorchFlameTexture,
+  createWraithSpriteTexture,
 } from './PixelTextures.ts';
 
 interface SpriteTextureSet {
@@ -52,7 +57,14 @@ interface SpriteTextureSet {
   readonly emissiveMap: THREE.CanvasTexture;
 }
 
-export type DungeonTheme = 'standard' | 'elite' | 'forge' | 'boss_lich' | 'boss_golem';
+export type DungeonTheme =
+  | 'standard'
+  | 'elite'
+  | 'forge'
+  | 'boss_lich'
+  | 'boss_golem'
+  | 'boss_frost'
+  | 'boss_demon_lord';
 
 interface EnemyVisual {
   readonly id: number;
@@ -156,6 +168,11 @@ export class DungeonScene {
   private readonly priestTex: SpriteTextureSet;
   private readonly bossTex: SpriteTextureSet;
   private readonly bossGolemTex: SpriteTextureSet;
+  private readonly chargerTex: SpriteTextureSet;
+  private readonly wraithTex: SpriteTextureSet;
+  private readonly necromancerTex: SpriteTextureSet;
+  private readonly bossFrostTex: SpriteTextureSet;
+  private readonly bossDemonLordTex: SpriteTextureSet;
 
   private readonly activeProjectiles: ActiveProjectile[] = [];
   private readonly activeBursts: ActiveBurst[] = [];
@@ -240,6 +257,11 @@ export class DungeonScene {
     this.priestTex = buildSpriteSet(createPriestSpriteTexture());
     this.bossTex = buildSpriteSet(createBossLichSpriteTexture());
     this.bossGolemTex = buildSpriteSet(createLavaGolemBossSpriteTexture());
+    this.chargerTex = buildSpriteSet(createChargerSpriteTexture());
+    this.wraithTex = buildSpriteSet(createWraithSpriteTexture());
+    this.necromancerTex = buildSpriteSet(createNecromancerSpriteTexture());
+    this.bossFrostTex = buildSpriteSet(createFrostQueenBossSpriteTexture());
+    this.bossDemonLordTex = buildSpriteSet(createDemonLordBossSpriteTexture());
 
     this.buildLighting();
     this.buildDungeonArchitecture();
@@ -486,6 +508,24 @@ export class DungeonScene {
         back: 0xef4444,
         front: 0xfef08a,
         torch: 0xff4500,
+      },
+      boss_frost: {
+        bg: 0x071526,
+        fogDensity: 0.052,
+        sky: 0x7dd3fc,
+        ground: 0x0b2239,
+        back: 0x38bdf8,
+        front: 0xe0f2fe,
+        torch: 0x38bdf8,
+      },
+      boss_demon_lord: {
+        bg: 0x1a040c,
+        fogDensity: 0.056,
+        sky: 0xf43f5e,
+        ground: 0x260611,
+        back: 0xef4444,
+        front: 0xfbbf24,
+        torch: 0xe11d48,
       },
     };
 
@@ -874,36 +914,56 @@ export class DungeonScene {
     const group = new THREE.Group();
     const isBoss = isBossArchetype(archetype);
     const scaleMult =
-      archetype === 'boss_golem'
-        ? 1.5
-        : archetype === 'boss'
-          ? 1.42
-          : archetype === 'shieldbearer'
-            ? 1.14
-            : archetype === 'bomber'
-              ? 0.92
-              : archetype === 'goblin'
-                ? 0.86
-                : 1.0;
+      archetype === 'boss_demon_lord'
+        ? 1.62
+        : archetype === 'boss_golem'
+          ? 1.5
+          : archetype === 'boss_frost'
+            ? 1.48
+            : archetype === 'boss'
+              ? 1.42
+              : archetype === 'charger'
+                ? 1.18
+                : archetype === 'shieldbearer'
+                  ? 1.14
+                  : archetype === 'necromancer'
+                    ? 1.04
+                    : archetype === 'wraith'
+                      ? 0.96
+                      : archetype === 'bomber'
+                        ? 0.92
+                        : archetype === 'goblin'
+                          ? 0.86
+                          : 1.0;
     const w = this.projection.config.enemyBaseWidthWorld * scaleMult;
     const h = this.projection.config.enemyBaseHeightWorld * scaleMult;
 
     const texSet =
-      archetype === 'boss_golem'
-        ? this.bossGolemTex
-        : archetype === 'boss'
-          ? this.bossTex
-          : archetype === 'priest'
-            ? this.priestTex
-            : archetype === 'mage'
-              ? this.mageTex
-              : archetype === 'shieldbearer'
-                ? this.shieldbearerTex
-                : archetype === 'bomber'
-                  ? this.bomberTex
-                  : archetype === 'goblin'
-                    ? this.goblinTex
-                    : this.skeletonTex;
+      archetype === 'boss_demon_lord'
+        ? this.bossDemonLordTex
+        : archetype === 'boss_frost'
+          ? this.bossFrostTex
+          : archetype === 'boss_golem'
+            ? this.bossGolemTex
+            : archetype === 'boss'
+              ? this.bossTex
+              : archetype === 'necromancer'
+                ? this.necromancerTex
+                : archetype === 'wraith'
+                  ? this.wraithTex
+                  : archetype === 'charger'
+                    ? this.chargerTex
+                    : archetype === 'priest'
+                      ? this.priestTex
+                      : archetype === 'mage'
+                        ? this.mageTex
+                        : archetype === 'shieldbearer'
+                          ? this.shieldbearerTex
+                          : archetype === 'bomber'
+                            ? this.bomberTex
+                            : archetype === 'goblin'
+                              ? this.goblinTex
+                              : this.skeletonTex;
 
     const spriteGeo = new THREE.PlaneGeometry(w, h);
     const spriteMesh = new THREE.Mesh(
@@ -1180,6 +1240,15 @@ export class DungeonScene {
           durationSec: Math.max(0.08, evt.travelTicks / TICK_RATE),
         });
       }
+    } else if (evt.kind === 'wraith_blinked') {
+      const world = logicalToWorld(evt.pos, this.projection.config);
+      this.spawnSparkBurst(world.worldX, 1.0, world.worldZ, [0x38bdf8, 0x818cf8, 0xe0f2fe], 12, 3.2, 0.38, 3.5);
+      this.spawnShockwave(world.worldX, world.worldZ, 0x38bdf8, 1.4, 0.28);
+    } else if (evt.kind === 'charger_dashed') {
+      const world = logicalToWorld(evt.pos, this.projection.config);
+      this.spawnShockwave(world.worldX, world.worldZ, 0xef4444, 2.2, 0.34);
+      this.spawnSparkBurst(world.worldX, 0.85, world.worldZ, [0xef4444, 0xf97316, 0xfef08a], 14, 3.8, 0.4, 4.5);
+      this.trauma = Math.min(1, this.trauma + 0.32);
     } else if (evt.kind === 'dot_tick') {
       const world = logicalToWorld(evt.pos, this.projection.config);
       const colors = evt.source === 'poison' ? [0x4ade80, 0x16a34a] : [0xc084fc, 0x9333ea];

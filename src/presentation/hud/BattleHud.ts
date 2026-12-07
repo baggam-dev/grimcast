@@ -1213,6 +1213,12 @@ export class BattleHud {
           'heal',
         );
       }
+    } else if (evt.kind === 'wraith_blinked') {
+      const pt = this.projectLogical(evt.pos);
+      this.spawnFloatingText('👻 위상 이동!', pt.x, pt.y - 22, 'frost');
+    } else if (evt.kind === 'charger_dashed') {
+      const pt = this.projectLogical(evt.pos);
+      this.spawnFloatingText('⚔ 돌진 강타!', pt.x, pt.y - 24, 'heavy');
     } else if (evt.kind === 'boss_phase_changed') {
       this.triggerRoomTransition(`🔥 ${evt.bossNameKo} · 2페이즈 각성!`, true);
     } else if (evt.kind === 'bomber_exploded') {

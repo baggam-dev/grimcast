@@ -7,13 +7,23 @@ export type EnemyArchetype =
   | 'goblin'
   | 'bomber'
   | 'shieldbearer'
+  | 'charger'
+  | 'wraith'
   | 'mage'
   | 'priest'
+  | 'necromancer'
   | 'boss'
-  | 'boss_golem';
+  | 'boss_golem'
+  | 'boss_frost'
+  | 'boss_demon_lord';
 
 export function isBossArchetype(archetype: EnemyArchetype): boolean {
-  return archetype === 'boss' || archetype === 'boss_golem';
+  return (
+    archetype === 'boss' ||
+    archetype === 'boss_golem' ||
+    archetype === 'boss_frost' ||
+    archetype === 'boss_demon_lord'
+  );
 }
 
 export type RoomModifierId = 'none' | 'oil_spill' | 'mana_surge' | 'horde_ambush';
@@ -85,6 +95,7 @@ export interface EnemyEntity extends PickableEnemy {
   beingPulled: boolean;
   summonTimerTicks: number;
   healTimerTicks: number;
+  blinkTimerTicks: number;
   bossPhase: 1 | 2;
 }
 
@@ -198,17 +209,17 @@ export const STAGE_C_ROOM_WAVES: Readonly<Record<string, readonly WaveDefinition
     {
       waveNumber: 1,
       enemies: [
-        { nameKo: '정예 철벽 방패병', archetype: 'shieldbearer', x: -0.18, d: 0.70, maxHp: 76, attackDamage: 15, moveSpeedPerSec: 0.095, windupSec: 2.7 },
-        { nameKo: '정예 해골 돌격병', archetype: 'skeleton', x: 0.36, d: 0.78, maxHp: 44, attackDamage: 13, moveSpeedPerSec: 0.135, windupSec: 2.4 },
+        { nameKo: '정예 돌격 기사', archetype: 'charger', x: -0.22, d: 0.72, maxHp: 68, attackDamage: 18, moveSpeedPerSec: 0.13, windupSec: 2.5 },
+        { nameKo: '유령 암살자', archetype: 'wraith', x: 0.42, d: 0.78, maxHp: 36, attackDamage: 13, moveSpeedPerSec: 0.165, windupSec: 2.1 },
         { nameKo: '정예 폭탄 고블린', archetype: 'bomber', x: -0.58, d: 0.84, maxHp: 26, attackDamage: 20, moveSpeedPerSec: 0.17, windupSec: 2.0 },
-        { nameKo: '정예 심연 사제', archetype: 'priest', x: -0.16, d: 0.94, maxHp: 38, attackDamage: 12, moveSpeedPerSec: 0.09, windupSec: 2.7 },
+        { nameKo: '심연 강령술사', archetype: 'necromancer', x: 0.08, d: 0.94, maxHp: 44, attackDamage: 13, moveSpeedPerSec: 0.085, windupSec: 2.8 },
       ],
     },
     {
       waveNumber: 2,
       enemies: [
         { nameKo: '철벽 수호병 A', archetype: 'shieldbearer', x: -0.32, d: 0.70, maxHp: 74, attackDamage: 15, moveSpeedPerSec: 0.095, windupSec: 2.7 },
-        { nameKo: '철벽 수호병 B', archetype: 'shieldbearer', x: 0.32, d: 0.76, maxHp: 74, attackDamage: 15, moveSpeedPerSec: 0.095, windupSec: 2.9 },
+        { nameKo: '돌격 기사', archetype: 'charger', x: 0.34, d: 0.76, maxHp: 66, attackDamage: 18, moveSpeedPerSec: 0.13, windupSec: 2.6 },
         { nameKo: '정예 심연 마법사', archetype: 'mage', x: 0.0, d: 0.96, maxHp: 40, attackDamage: 15, moveSpeedPerSec: 0.09, windupSec: 2.6 },
       ],
     },
@@ -217,10 +228,10 @@ export const STAGE_C_ROOM_WAVES: Readonly<Record<string, readonly WaveDefinition
     {
       waveNumber: 1,
       enemies: [
-        { nameKo: '용광로 해골 A', archetype: 'skeleton', x: -0.52, d: 0.74, maxHp: 44, attackDamage: 12, moveSpeedPerSec: 0.13, windupSec: 2.4 },
-        { nameKo: '폭탄 고블린 A', archetype: 'bomber', x: -0.14, d: 0.80, maxHp: 26, attackDamage: 20, moveSpeedPerSec: 0.17, windupSec: 2.0 },
-        { nameKo: '용광로 고블린', archetype: 'goblin', x: 0.24, d: 0.84, maxHp: 30, attackDamage: 11, moveSpeedPerSec: 0.17, windupSec: 2.1 },
-        { nameKo: '용광로 해골 B', archetype: 'skeleton', x: 0.56, d: 0.90, maxHp: 44, attackDamage: 12, moveSpeedPerSec: 0.13, windupSec: 2.5 },
+        { nameKo: '돌격 기사', archetype: 'charger', x: -0.46, d: 0.74, maxHp: 66, attackDamage: 18, moveSpeedPerSec: 0.13, windupSec: 2.5 },
+        { nameKo: '폭탄 고블린 A', archetype: 'bomber', x: -0.10, d: 0.80, maxHp: 26, attackDamage: 20, moveSpeedPerSec: 0.17, windupSec: 2.0 },
+        { nameKo: '유령 암살자', archetype: 'wraith', x: 0.32, d: 0.84, maxHp: 38, attackDamage: 13, moveSpeedPerSec: 0.17, windupSec: 2.1 },
+        { nameKo: '용광로 해골 B', archetype: 'skeleton', x: 0.58, d: 0.90, maxHp: 44, attackDamage: 12, moveSpeedPerSec: 0.13, windupSec: 2.5 },
       ],
     },
     {
@@ -228,7 +239,7 @@ export const STAGE_C_ROOM_WAVES: Readonly<Record<string, readonly WaveDefinition
       enemies: [
         { nameKo: '철벽 방패병', archetype: 'shieldbearer', x: -0.20, d: 0.72, maxHp: 76, attackDamage: 14, moveSpeedPerSec: 0.095, windupSec: 2.7 },
         { nameKo: '폭탄 고블린', archetype: 'bomber', x: 0.44, d: 0.78, maxHp: 26, attackDamage: 20, moveSpeedPerSec: 0.175, windupSec: 2.0 },
-        { nameKo: '심연 사제', archetype: 'priest', x: -0.54, d: 0.92, maxHp: 38, attackDamage: 12, moveSpeedPerSec: 0.09, windupSec: 2.7 },
+        { nameKo: '심연 강령술사', archetype: 'necromancer', x: -0.52, d: 0.92, maxHp: 44, attackDamage: 13, moveSpeedPerSec: 0.085, windupSec: 2.7 },
         { nameKo: '심연 마법사', archetype: 'mage', x: 0.16, d: 0.96, maxHp: 38, attackDamage: 14, moveSpeedPerSec: 0.09, windupSec: 2.9 },
       ],
     },
@@ -236,8 +247,8 @@ export const STAGE_C_ROOM_WAVES: Readonly<Record<string, readonly WaveDefinition
       waveNumber: 3,
       enemies: [
         { nameKo: '철벽 선봉장', archetype: 'shieldbearer', x: 0.0, d: 0.70, maxHp: 82, attackDamage: 15, moveSpeedPerSec: 0.095, windupSec: 2.7 },
-        { nameKo: '폭탄 고블린', archetype: 'bomber', x: -0.46, d: 0.78, maxHp: 26, attackDamage: 20, moveSpeedPerSec: 0.175, windupSec: 2.0 },
-        { nameKo: '고블린 척후 B', archetype: 'goblin', x: 0.48, d: 0.82, maxHp: 30, attackDamage: 11, moveSpeedPerSec: 0.175, windupSec: 2.1 },
+        { nameKo: '유령 암살자', archetype: 'wraith', x: -0.46, d: 0.78, maxHp: 38, attackDamage: 14, moveSpeedPerSec: 0.175, windupSec: 2.0 },
+        { nameKo: '돌격 기사', archetype: 'charger', x: 0.48, d: 0.80, maxHp: 68, attackDamage: 18, moveSpeedPerSec: 0.13, windupSec: 2.5 },
         { nameKo: '심연 사제', archetype: 'priest', x: -0.22, d: 0.92, maxHp: 42, attackDamage: 13, moveSpeedPerSec: 0.09, windupSec: 2.6 },
         { nameKo: '심연 마법사', archetype: 'mage', x: 0.26, d: 0.96, maxHp: 40, attackDamage: 15, moveSpeedPerSec: 0.09, windupSec: 2.6 },
       ],
@@ -247,10 +258,10 @@ export const STAGE_C_ROOM_WAVES: Readonly<Record<string, readonly WaveDefinition
     {
       waveNumber: 1,
       enemies: [
-        { nameKo: '폭탄 고블린 A', archetype: 'bomber', x: -0.54, d: 0.74, maxHp: 28, attackDamage: 22, moveSpeedPerSec: 0.18, windupSec: 1.9 },
+        { nameKo: '돌격 기사 대장', archetype: 'charger', x: -0.50, d: 0.74, maxHp: 74, attackDamage: 19, moveSpeedPerSec: 0.135, windupSec: 2.4 },
         { nameKo: '정예 철벽 방패병', archetype: 'shieldbearer', x: 0.0, d: 0.72, maxHp: 84, attackDamage: 16, moveSpeedPerSec: 0.095, windupSec: 2.7 },
-        { nameKo: '그림자 고블린', archetype: 'goblin', x: 0.54, d: 0.78, maxHp: 32, attackDamage: 12, moveSpeedPerSec: 0.18, windupSec: 2.0 },
-        { nameKo: '심연 대사제', archetype: 'priest', x: -0.24, d: 0.94, maxHp: 44, attackDamage: 14, moveSpeedPerSec: 0.09, windupSec: 2.6 },
+        { nameKo: '유령 암살자', archetype: 'wraith', x: 0.54, d: 0.78, maxHp: 40, attackDamage: 14, moveSpeedPerSec: 0.18, windupSec: 2.0 },
+        { nameKo: '심연 강령술사', archetype: 'necromancer', x: -0.24, d: 0.94, maxHp: 48, attackDamage: 14, moveSpeedPerSec: 0.085, windupSec: 2.6 },
         { nameKo: '심연 마법사', archetype: 'mage', x: 0.30, d: 0.96, maxHp: 42, attackDamage: 15, moveSpeedPerSec: 0.09, windupSec: 2.9 },
       ],
     },
@@ -258,7 +269,7 @@ export const STAGE_C_ROOM_WAVES: Readonly<Record<string, readonly WaveDefinition
       waveNumber: 2,
       enemies: [
         { nameKo: '정예 수호병 A', archetype: 'shieldbearer', x: -0.34, d: 0.70, maxHp: 82, attackDamage: 16, moveSpeedPerSec: 0.095, windupSec: 2.7 },
-        { nameKo: '정예 수호병 B', archetype: 'shieldbearer', x: 0.34, d: 0.74, maxHp: 82, attackDamage: 16, moveSpeedPerSec: 0.095, windupSec: 2.8 },
+        { nameKo: '정예 돌격 기사', archetype: 'charger', x: 0.34, d: 0.74, maxHp: 74, attackDamage: 19, moveSpeedPerSec: 0.135, windupSec: 2.5 },
         { nameKo: '폭탄 고블린 대장', archetype: 'bomber', x: 0.0, d: 0.80, maxHp: 30, attackDamage: 22, moveSpeedPerSec: 0.18, windupSec: 1.9 },
         { nameKo: '심연 대사제', archetype: 'priest', x: 0.0, d: 0.96, maxHp: 46, attackDamage: 14, moveSpeedPerSec: 0.09, windupSec: 2.5 },
       ],
@@ -288,6 +299,28 @@ export const BOSS_LAVA_GOLEM_WAVES: readonly WaveDefinition[] = [
   },
 ];
 
+export const BOSS_FROST_QUEEN_WAVES: readonly WaveDefinition[] = [
+  {
+    waveNumber: 1,
+    enemies: [
+      { nameKo: '빙결의 여왕', archetype: 'boss_frost', x: 0.0, d: 0.82, maxHp: 190, attackDamage: 17, moveSpeedPerSec: 0.045, windupSec: 2.7 },
+      { nameKo: '서리 유령 암살자', archetype: 'wraith', x: -0.46, d: 0.76, maxHp: 36, attackDamage: 13, moveSpeedPerSec: 0.165, windupSec: 2.1 },
+      { nameKo: '빙결 마법사', archetype: 'mage', x: 0.48, d: 0.92, maxHp: 38, attackDamage: 14, moveSpeedPerSec: 0.09, windupSec: 2.8 },
+    ],
+  },
+];
+
+export const BOSS_DEMON_LORD_WAVES: readonly WaveDefinition[] = [
+  {
+    waveNumber: 1,
+    enemies: [
+      { nameKo: '심연의 마왕', archetype: 'boss_demon_lord', x: 0.0, d: 0.82, maxHp: 235, attackDamage: 20, moveSpeedPerSec: 0.045, windupSec: 2.6 },
+      { nameKo: '마왕 친위 돌격기사', archetype: 'charger', x: -0.46, d: 0.74, maxHp: 64, attackDamage: 17, moveSpeedPerSec: 0.13, windupSec: 2.5 },
+      { nameKo: '마왕군 강령술사', archetype: 'necromancer', x: 0.48, d: 0.92, maxHp: 44, attackDamage: 14, moveSpeedPerSec: 0.085, windupSec: 2.8 },
+    ],
+  },
+];
+
 function hashNodeSeed(nodeId: string, seed: number): number {
   let h = (seed ^ 0x9e3779b9) >>> 0;
   for (let i = 0; i < nodeId.length; i++) {
@@ -304,7 +337,7 @@ export function rollRoomModifier(
   seed: number,
   ascensionLevel = 0,
 ): RoomModifierId {
-  if (nodeId === 'boss_room') return 'none';
+  if (nodeId === 'boss_room' || nodeId === 'boss_demon_lord') return 'none';
   if (nodeId === 'room_1' && ascensionLevel < 3) return 'none';
   const rng = new SeededRng(hashNodeSeed(nodeId, seed));
   const roll = rng.next();
@@ -320,10 +353,10 @@ export function rollRoomModifier(
 }
 
 /**
- * Builds seeded wave formations with horizontal jitter, goblin flanker variety,
- * seeded boss variant (even seed = Lich Lord, odd seed = Lava Golem Lord),
+ * Builds seeded wave formations with horizontal jitter,
+ * 3-boss rotation (seed%3: 0=Frost Queen, 1=Lich Lord, 2=Lava Golem Lord) + Demon Lord on A3/final quest,
  * ascension scaling (A1: +15% HP, A2: +2 dmg),
- * and room-modifier adjustments (e.g. horde_ambush reinforcement, mana_surge +2 enemy dmg).
+ * and room-modifier adjustments.
  */
 export function buildWavesForRoom(
   waveKey: string,
@@ -332,9 +365,15 @@ export function buildWavesForRoom(
   ascensionLevel = 0,
 ): readonly WaveDefinition[] {
   const baseWaves =
-    waveKey === 'boss_room' && Math.abs(seed) % 2 === 1
-      ? BOSS_LAVA_GOLEM_WAVES
-      : (STAGE_C_ROOM_WAVES[waveKey] ?? STAGE_C_ROOM_WAVES.room_1);
+    waveKey === 'boss_demon_lord' || (waveKey === 'boss_room' && ascensionLevel >= 3)
+      ? BOSS_DEMON_LORD_WAVES
+      : waveKey === 'boss_room'
+        ? Math.abs(seed) % 3 === 0
+          ? BOSS_FROST_QUEEN_WAVES
+          : Math.abs(seed) % 3 === 2
+            ? BOSS_LAVA_GOLEM_WAVES
+            : STAGE_C_ROOM_WAVES.boss_room
+        : (STAGE_C_ROOM_WAVES[waveKey] ?? STAGE_C_ROOM_WAVES.room_1);
   const rng = new SeededRng(hashNodeSeed(`${waveKey}:${modifier}`, seed));
   const hpMult = ascensionLevel >= 1 ? 1.15 : 1.0;
   const ascDmg = ascensionLevel >= 2 ? 2 : 0;
@@ -381,11 +420,15 @@ export function createEnemyFromSpec(id: number, spec: WaveEnemySpawnSpec): Enemy
   const isBoss = isBossArchetype(archetype);
   const preferredRangeD = isBoss
     ? 0.76
-    : archetype === 'mage' || archetype === 'priest'
-      ? 0.78
-      : archetype === 'shieldbearer'
-        ? 0.22
-        : 0.14;
+    : archetype === 'necromancer'
+      ? 0.84
+      : archetype === 'mage' || archetype === 'priest'
+        ? 0.78
+        : archetype === 'charger'
+          ? 0.5
+          : archetype === 'shieldbearer'
+            ? 0.22
+            : 0.14;
   return {
     id,
     nameKo: spec.nameKo,
@@ -403,7 +446,8 @@ export function createEnemyFromSpec(id: number, spec: WaveEnemySpawnSpec): Enemy
     attackDamage: spec.attackDamage,
     windupDurationTicks: Math.round(spec.windupSec * TICK_RATE),
     recoverDurationTicks: Math.round(
-      (archetype === 'mage' || archetype === 'priest' ? 1.85 : 1.6) * TICK_RATE,
+      (archetype === 'mage' || archetype === 'priest' || archetype === 'necromancer' ? 1.85 : 1.6) *
+        TICK_RATE,
     ),
     windupProgressTicks: 0,
     recoverRemainingTicks: 0,
@@ -419,8 +463,13 @@ export function createEnemyFromSpec(id: number, spec: WaveEnemySpawnSpec): Enemy
     hitFlashTicks: 0,
     controlResistTicks: 0,
     beingPulled: false,
-    summonTimerTicks: isBoss ? Math.round(7.5 * TICK_RATE) : 0,
+    summonTimerTicks: isBoss
+      ? Math.round(7.5 * TICK_RATE)
+      : archetype === 'necromancer'
+        ? Math.round(6.5 * TICK_RATE)
+        : 0,
     healTimerTicks: archetype === 'priest' ? Math.round(6.0 * TICK_RATE) : 0,
+    blinkTimerTicks: archetype === 'wraith' ? Math.round(3.6 * TICK_RATE) : 0,
     bossPhase: 1,
   };
 }
@@ -467,15 +516,19 @@ export interface EnemyTickResult {
   readonly shouldSummonMinion: boolean;
   readonly shouldHealAlly: boolean;
   readonly selfDestructed: boolean;
+  readonly shouldBlink?: boolean;
+  readonly chargedDash?: boolean;
   readonly damage: number;
 }
 
 /**
  * Advances one enemy by 1 deterministic 30Hz tick.
- * - Melee enemies (skeleton, goblin, bomber, shieldbearer) pause windup while pulled by tornado; if pulled out of range, resume approaching.
+ * - Melee enemies (skeleton, goblin, bomber, shieldbearer, wraith, charger) pause windup while pulled by tornado.
+ * - Wraith periodically phase-blinks horizontally to the opposite lane.
+ * - Charger stops at mid-range, winds up, then lunges forward for a heavy slam.
  * - Bomber self-destructs upon landing a melee strike.
- * - Ranged mages & priests do NOT cancel casting while pulled (per WBS C-03) and fire reflectable projectiles; priests also periodically heal allies.
- * - Bosses (Lich Lord, Lava Golem Lord) are moveImmune and periodically summon minions while firing telegraphed reflectable bolts.
+ * - Ranged mages, priests, & necromancers fire reflectable projectiles; priests heal allies, necromancers summon skeletons.
+ * - Bosses (Lich Lord, Lava Golem Lord, Frost Queen, Demon Lord) are moveImmune and periodically summon minions.
  */
 export function stepEnemyStateMachine(
   enemy: EnemyEntity,
@@ -525,6 +578,12 @@ export function stepEnemyStateMachine(
       enemy.summonTimerTicks = Math.round(9.0 * TICK_RATE);
       shouldSummonMinion = true;
     }
+  } else if (enemy.archetype === 'necromancer') {
+    enemy.summonTimerTicks -= 1;
+    if (enemy.summonTimerTicks <= 0) {
+      enemy.summonTimerTicks = Math.round(7.5 * TICK_RATE);
+      shouldSummonMinion = true;
+    }
   }
 
   let shouldHealAlly = false;
@@ -533,6 +592,17 @@ export function stepEnemyStateMachine(
     if (enemy.healTimerTicks <= 0) {
       enemy.healTimerTicks = Math.round(6.5 * TICK_RATE);
       shouldHealAlly = true;
+    }
+  }
+
+  let shouldBlink = false;
+  if (enemy.archetype === 'wraith' && !enemy.beingPulled) {
+    enemy.blinkTimerTicks -= 1;
+    if (enemy.blinkTimerTicks <= 0) {
+      enemy.blinkTimerTicks = Math.round(3.6 * TICK_RATE);
+      const nextX = Math.abs(enemy.x) < 0.16 ? 0.52 : -enemy.x;
+      enemy.x = Math.max(-0.74, Math.min(0.74, nextX));
+      shouldBlink = true;
     }
   }
 
@@ -545,7 +615,9 @@ export function stepEnemyStateMachine(
     enemy.archetype === 'skeleton' ||
     enemy.archetype === 'goblin' ||
     enemy.archetype === 'bomber' ||
-    enemy.archetype === 'shieldbearer';
+    enemy.archetype === 'shieldbearer' ||
+    enemy.archetype === 'wraith' ||
+    enemy.archetype === 'charger';
 
   // If a melee enemy is actively pulled by a tornado, pause melee windup (do not reset)
   if (isMelee && enemy.beingPulled) {
@@ -558,6 +630,7 @@ export function stepEnemyStateMachine(
       shouldSummonMinion,
       shouldHealAlly,
       selfDestructed: false,
+      shouldBlink,
       damage: 0,
     };
   }
@@ -576,6 +649,7 @@ export function stepEnemyStateMachine(
       shouldSummonMinion,
       shouldHealAlly,
       selfDestructed: false,
+      shouldBlink,
       damage: 0,
     };
   }
@@ -590,6 +664,7 @@ export function stepEnemyStateMachine(
         shouldSummonMinion,
         shouldHealAlly,
         selfDestructed: false,
+        shouldBlink,
         damage: 0,
       };
     }
@@ -605,6 +680,7 @@ export function stepEnemyStateMachine(
             shouldSummonMinion,
             shouldHealAlly,
             selfDestructed: false,
+            shouldBlink,
             damage: 0,
           };
         }
@@ -619,8 +695,13 @@ export function stepEnemyStateMachine(
             shouldSummonMinion,
             shouldHealAlly,
             selfDestructed: true,
+            shouldBlink,
             damage: enemy.attackDamage,
           };
+        }
+        const chargedDash = enemy.archetype === 'charger';
+        if (chargedDash) {
+          enemy.d = 0.16;
         }
         enemy.phase = 'recovering';
         enemy.windupProgressTicks = 0;
@@ -631,11 +712,13 @@ export function stepEnemyStateMachine(
           shouldSummonMinion,
           shouldHealAlly,
           selfDestructed: false,
+          shouldBlink,
+          chargedDash,
           damage: enemy.attackDamage,
         };
       }
 
-      // Mage, Priest, or Boss fires a reflectable ranged projectile
+      // Mage, Priest, Necromancer, or Boss fires a reflectable ranged projectile
       enemy.phase = 'recovering';
       enemy.windupProgressTicks = 0;
       enemy.recoverRemainingTicks = enemy.recoverDurationTicks;
@@ -645,6 +728,7 @@ export function stepEnemyStateMachine(
         shouldSummonMinion,
         shouldHealAlly,
         selfDestructed: false,
+        shouldBlink,
         damage: enemy.attackDamage,
       };
     }
@@ -655,6 +739,7 @@ export function stepEnemyStateMachine(
       shouldSummonMinion,
       shouldHealAlly,
       selfDestructed: false,
+      shouldBlink,
       damage: 0,
     };
   }
@@ -671,6 +756,7 @@ export function stepEnemyStateMachine(
       shouldSummonMinion,
       shouldHealAlly,
       selfDestructed: false,
+      shouldBlink,
       damage: 0,
     };
   }
@@ -681,6 +767,7 @@ export function stepEnemyStateMachine(
     shouldSummonMinion,
     shouldHealAlly,
     selfDestructed: false,
+    shouldBlink,
     damage: 0,
   };
 }

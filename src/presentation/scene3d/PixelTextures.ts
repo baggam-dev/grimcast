@@ -1193,6 +1193,233 @@ export function createEmissiveFromAlbedo(
   return finalizePixelTexture(canvas);
 }
 
+/**
+ * Crisp 32x40 pixel-art Crimson Charger Knight (horned plate armor + glowing lance).
+ */
+export function createChargerSpriteTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(32, 40);
+  ctx.clearRect(0, 0, 32, 40);
+  const px = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Crimson helmet plume & curved dark horns
+  px(13, 1, 6, 4, '#ef4444');
+  px(14, 0, 4, 2, '#f97316');
+  px(6, 4, 3, 4, '#cbd5e1');
+  px(23, 4, 3, 4, '#cbd5e1');
+  px(8, 6, 2, 3, '#94a3b8');
+  px(22, 6, 2, 3, '#94a3b8');
+
+  // Heavy horned helm & blazing crimson visor
+  px(9, 6, 14, 10, '#090b12');
+  px(10, 7, 12, 8, '#334155');
+  px(11, 8, 10, 6, '#475569');
+  px(11, 10, 10, 2, '#090b12');
+  px(12, 10, 3, 2, '#ef4444');
+  px(17, 10, 3, 2, '#ef4444');
+  px(13, 10, 1, 1, '#fef08a');
+  px(18, 10, 1, 1, '#fef08a');
+
+  // Broad dark-steel pauldrons & crimson tabard
+  px(5, 16, 22, 14, '#090b12');
+  px(6, 17, 6, 7, '#475569');
+  px(20, 17, 6, 7, '#475569');
+  px(7, 18, 4, 2, '#94a3b8');
+  px(21, 18, 4, 2, '#94a3b8');
+  px(11, 17, 10, 12, '#7f1d1d');
+  px(13, 18, 6, 10, '#b91c1c');
+  px(15, 19, 2, 8, '#fbbf24'); // gold tabard stripe
+
+  // Greaves
+  px(9, 30, 5, 8, '#1e293b');
+  px(18, 30, 5, 8, '#1e293b');
+  px(10, 31, 3, 6, '#475569');
+  px(19, 31, 3, 6, '#475569');
+  px(8, 37, 6, 2, '#0f172a');
+  px(18, 37, 6, 2, '#0f172a');
+
+  // Couched jousting lance on right side
+  px(26, 3, 3, 24, '#cbd5e1');
+  px(27, 1, 1, 4, '#f8fafc');
+  px(25, 12, 5, 3, '#ef4444');
+  px(26, 25, 3, 5, '#78350f');
+
+  return finalizePixelTexture(canvas);
+}
+
+/**
+ * Crisp 32x40 pixel-art Phantom Wraith Assassin (cyan-violet hood + spectral blades).
+ */
+export function createWraithSpriteTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(32, 40);
+  ctx.clearRect(0, 0, 32, 40);
+  const px = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Pointed spectral hood
+  px(12, 3, 8, 3, '#312e81');
+  px(9, 6, 14, 10, '#1e1b4b');
+  px(11, 8, 10, 7, '#090b12');
+  px(12, 10, 3, 2, '#38bdf8');
+  px(17, 10, 3, 2, '#38bdf8');
+  px(13, 10, 1, 1, '#e0f2fe');
+  px(18, 10, 1, 1, '#e0f2fe');
+
+  // Floating tattered spectral cloak (no solid feet — hovers!)
+  px(7, 16, 18, 14, '#312e81');
+  px(9, 17, 14, 12, '#4338ca');
+  px(12, 18, 8, 9, '#6366f1');
+  px(8, 30, 4, 5, '#312e81');
+  px(14, 30, 4, 7, '#4338ca');
+  px(20, 30, 4, 5, '#312e81');
+  px(15, 35, 2, 3, '#38bdf8');
+
+  // Twin glowing cyan spectral scythes/blades
+  px(2, 14, 4, 12, '#38bdf8');
+  px(3, 12, 2, 10, '#e0f2fe');
+  px(26, 14, 4, 12, '#38bdf8');
+  px(27, 12, 2, 10, '#e0f2fe');
+
+  return finalizePixelTexture(canvas);
+}
+
+/**
+ * Crisp 32x40 pixel-art Abyssal Necromancer (bone crown + emerald-violet skull staff).
+ */
+export function createNecromancerSpriteTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(32, 40);
+  ctx.clearRect(0, 0, 32, 40);
+  const px = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Bone crown horns
+  px(9, 2, 2, 5, '#e2e8f0');
+  px(21, 2, 2, 5, '#e2e8f0');
+  px(14, 3, 4, 3, '#4ade80');
+
+  // Hood & glowing green eyes
+  px(10, 6, 12, 10, '#090b12');
+  px(11, 7, 10, 8, '#3b0764');
+  px(12, 10, 2, 2, '#4ade80');
+  px(18, 10, 2, 2, '#4ade80');
+
+  // Dark cultist robes with bone rib markings
+  px(8, 16, 16, 21, '#1e1b4b');
+  px(10, 17, 12, 19, '#4c1d95');
+  px(12, 19, 8, 2, '#cbd5e1');
+  px(13, 22, 6, 2, '#cbd5e1');
+  px(14, 25, 4, 2, '#cbd5e1');
+  px(10, 35, 12, 3, '#0f172a');
+
+  // Skull summoning staff on right
+  px(25, 10, 2, 28, '#78350f');
+  px(23, 5, 6, 6, '#e2e8f0');
+  px(24, 7, 1, 2, '#22c55e');
+  px(27, 7, 1, 2, '#22c55e');
+  px(25, 3, 2, 2, '#4ade80');
+
+  return finalizePixelTexture(canvas);
+}
+
+/**
+ * Crisp 40x48 pixel-art Frost Queen Boss (glacial crown, crystalline robes, ice aura).
+ */
+export function createFrostQueenBossSpriteTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(40, 48);
+  ctx.clearRect(0, 0, 40, 48);
+  const px = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Tall glacial spire crown
+  px(18, 1, 4, 7, '#e0f2fe');
+  px(13, 3, 3, 5, '#7dd3fc');
+  px(24, 3, 3, 5, '#7dd3fc');
+  px(12, 7, 16, 3, '#38bdf8');
+
+  // Pale regal face & icy blazing eyes
+  px(14, 10, 12, 10, '#0f172a');
+  px(15, 11, 10, 8, '#dbeafe');
+  px(16, 14, 3, 2, '#38bdf8');
+  px(21, 14, 3, 2, '#38bdf8');
+  px(17, 14, 1, 1, '#ffffff');
+  px(22, 14, 1, 1, '#ffffff');
+
+  // Flowing sapphire & frost mantle
+  px(9, 20, 22, 24, '#0c4a6e');
+  px(11, 21, 18, 22, '#0284c7');
+  px(14, 22, 12, 20, '#38bdf8');
+  px(17, 23, 6, 18, '#e0f2fe');
+  px(10, 42, 20, 4, '#7dd3fc');
+
+  // Floating ice crystal shards flanking left & right
+  px(2, 14, 5, 10, '#38bdf8');
+  px(3, 12, 3, 8, '#e0f2fe');
+  px(33, 14, 5, 10, '#38bdf8');
+  px(34, 12, 3, 8, '#e0f2fe');
+
+  return finalizePixelTexture(canvas);
+}
+
+/**
+ * Crisp 44x52 pixel-art Final Boss: Abyssal Demon Lord (giant horns, crimson armor, molten greatsword).
+ */
+export function createDemonLordBossSpriteTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(44, 52);
+  ctx.clearRect(0, 0, 44, 52);
+  const px = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Massive curved obsidian-crimson demon horns
+  px(5, 2, 4, 8, '#ef4444');
+  px(8, 6, 5, 5, '#7f1d1d');
+  px(35, 2, 4, 8, '#ef4444');
+  px(31, 6, 5, 5, '#7f1d1d');
+
+  // Demon crown & blazing eyes
+  px(14, 7, 16, 13, '#090b12');
+  px(15, 8, 14, 11, '#27121b');
+  px(17, 12, 4, 3, '#f59e0b');
+  px(23, 12, 4, 3, '#f59e0b');
+  px(18, 13, 2, 1, '#fef08a');
+  px(24, 13, 2, 1, '#fef08a');
+
+  // Towering obsidian plate torso + molten heart core
+  px(8, 20, 28, 20, '#090b12');
+  px(10, 21, 24, 18, '#3f1522');
+  px(13, 22, 18, 16, '#7f1d1d');
+  px(18, 25, 8, 8, '#f97316');
+  px(20, 27, 4, 4, '#fef08a');
+
+  // Demon wings/cloak spikes
+  px(2, 18, 6, 16, '#450a0a');
+  px(36, 18, 6, 16, '#450a0a');
+
+  // Armored legs
+  px(12, 40, 7, 10, '#1e1b24');
+  px(25, 40, 7, 10, '#1e1b24');
+  px(11, 48, 8, 3, '#450a0a');
+  px(25, 48, 8, 3, '#450a0a');
+
+  // Blazing Demon Greatsword on right
+  px(38, 4, 4, 30, '#ef4444');
+  px(39, 2, 2, 28, '#fef08a');
+  px(35, 32, 10, 3, '#fbbf24');
+  px(39, 35, 2, 7, '#78350f');
+
+  return finalizePixelTexture(canvas);
+}
+
+
 
 
 

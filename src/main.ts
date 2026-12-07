@@ -146,8 +146,18 @@ dungeon.renderer.setAnimationLoop(() => {
     dungeon.setDungeonTheme('standard');
   } else {
     if (snap.isBossRoom) {
+      const hasDemonLord = b.enemies.some((e) => e.archetype === 'boss_demon_lord');
+      const hasFrost = b.enemies.some((e) => e.archetype === 'boss_frost');
       const hasGolem = b.enemies.some((e) => e.archetype === 'boss_golem');
-      dungeon.setDungeonTheme(hasGolem ? 'boss_golem' : 'boss_lich');
+      dungeon.setDungeonTheme(
+        hasDemonLord
+          ? 'boss_demon_lord'
+          : hasFrost
+            ? 'boss_frost'
+            : hasGolem
+              ? 'boss_golem'
+              : 'boss_lich',
+      );
     } else if (snap.isEliteRoom) {
       dungeon.setDungeonTheme('elite');
     } else if (snap.currentNodeId === 'room_5a') {
