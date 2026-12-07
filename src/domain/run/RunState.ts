@@ -1,5 +1,7 @@
 import {
+  LEGENDARY_CARD_POOL,
   REWARD_CARD_POOL,
+  STAGE_B_CARD_CATALOG,
   getStarterDeckDefinitionIds,
 } from '../cards/CardCatalog.ts';
 import {
@@ -48,6 +50,9 @@ export type ComboId =
   | 'frost_fusion'
   | 'lightning_fusion'
   | 'shield_fusion'
+  | 'bash_fusion'
+  | 'poison_fusion'
+  | 'siphon_fusion'
   | 'projectile_reflect';
 
 export interface ComboCodexEntry {
@@ -81,6 +86,21 @@ export const COMBO_CODEX_CATALOG: Readonly<Record<ComboId, ComboCodexEntry>> = O
     id: 'shield_fusion',
     titleKo: '실드 합성 → 성채 결계',
     ruleKo: '실드 충전 2장을 함께 선택하면 실드 +32 회복과 2초 투사체 반사 장막을 전개하는 성채 결계(비용 5)를 시전합니다.',
+  },
+  bash_fusion: {
+    id: 'bash_fusion',
+    titleKo: '배쉬 합성 → 대지 분쇄',
+    ruleKo: '배쉬 2장을 함께 선택하면 광역 24 피해 + 1.8초 기절 + 범위 내 모든 방패병의 방패를 파괴하는 대지 분쇄(비용 3)를 시전합니다.',
+  },
+  poison_fusion: {
+    id: 'poison_fusion',
+    titleKo: '독안개 합성 → 역병 지대',
+    ruleKo: '독안개 2장을 함께 선택하면 즉발 14 피해 + 7초간 초당 10 관통 중독 + 둔화 장판을 전개하는 역병 지대(비용 4)를 시전합니다.',
+  },
+  siphon_fusion: {
+    id: 'siphon_fusion',
+    titleKo: '마력 흡수 합성 → 영혼 착취',
+    ruleKo: '마력 흡수 2장을 함께 선택하면 광역 26 피해와 함께 HP +14 및 실드 +14를 동시에 회복하는 영혼 착취(비용 5)를 시전합니다.',
   },
   projectile_reflect: {
     id: 'projectile_reflect',
@@ -541,6 +561,13 @@ export class RunState {
     const poolCopy = [...REWARD_CARD_POOL];
     this.rng.shuffle(poolCopy);
 
+    const currentNode = this.getCurrentNode();
+    const legendaryChance = currentNode.type === 'elite' ? 0.45 : 0.18;
+    const offerLegendary =
+      LEGENDARY_CARD_POOL.length > 0 && this.rng.next() < legendaryChance;
+    const firstCardId = offerLegendary ? LEGENDARY_CARD_POOL[0] : poolCopy[0];
+    const firstLabel = offerLegendary ? '★ 전설 카드 획득' : '신규 카드 획득';
+
     // Pick a duplicable owned card (prefer fireball if owned to test fusion growth)
     const ownedPool = this.deckDefinitionIds.length > 0 ? [...this.deckDefinitionIds] : ['fireball'];
     this.rng.shuffle(ownedPool);
@@ -550,8 +577,8 @@ export class RunState {
       {
         id: 'rew-1',
         kind: 'add_card',
-        cardDefinitionId: poolCopy[0],
-        labelKo: '신규 카드 획득',
+        cardDefinitionId: firstCardId,
+        labelKo: firstLabel,
       },
       {
         id: 'rew-2',
@@ -764,10 +791,14 @@ export class RunState {
   generateShopInventory(): void {
     const pool = [...REWARD_CARD_POOL];
     this.rng.shuffle(pool);
-    this.activeShopItems = pool.slice(0, 3).map((defId, idx) => ({
+    const shopDefs = pool.slice(0, 3);
+    if (LEGENDARY_CARD_POOL.length > 0 && this.rng.next() < 0.35) {
+      shopDefs[2] = LEGENDARY_CARD_POOL[0];
+    }
+    this.activeShopItems = shopDefs.map((defId, idx) => ({
       id: `shop-${idx + 1}`,
       cardDefinitionId: defId,
-      price: SHOP_CARD_PRICE,
+      price: STAGE_B_CARD_CATALOG[defId]?.rarity === 'legendary' ? 90 : SHOP_CARD_PRICE,
       purchased: false,
     }));
 

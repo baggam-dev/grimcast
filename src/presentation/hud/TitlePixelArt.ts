@@ -370,6 +370,78 @@ export const PIXEL_ICONS = {
     <rect x="6" y="6" width="4" height="3" fill="#34d399"/>
     <rect x="7" y="7" width="2" height="1" fill="#fef08a"/>
   </svg>`,
+
+  bash: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="3" y="2" width="10" height="6" fill="#94a3b8"/>
+    <rect x="4" y="3" width="8" height="4" fill="#e2e8f0"/>
+    <rect x="6" y="8" width="4" height="6" fill="#92400e"/>
+    <rect x="7" y="8" width="2" height="6" fill="#d97706"/>
+    <rect x="1" y="4" width="2" height="2" fill="#fde047"/>
+    <rect x="13" y="4" width="2" height="2" fill="#fde047"/>
+    <rect x="7" y="1" width="2" height="1" fill="#fef08a"/>
+  </svg>`,
+
+  crescendo: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="2" y="6" width="2" height="4" fill="#38bdf8"/>
+    <rect x="5" y="4" width="2" height="8" fill="#7dd3fc"/>
+    <rect x="8" y="2" width="2" height="12" fill="#fde047"/>
+    <rect x="11" y="4" width="2" height="8" fill="#38bdf8"/>
+    <rect x="13" y="6" width="2" height="4" fill="#818cf8"/>
+    <rect x="8" y="6" width="2" height="4" fill="#ffffff"/>
+  </svg>`,
+
+  poison: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="4" y="3" width="8" height="7" fill="#166534"/>
+    <rect x="2" y="5" width="12" height="6" fill="#22c55e"/>
+    <rect x="4" y="6" width="3" height="3" fill="#86efac"/>
+    <rect x="9" y="5" width="3" height="3" fill="#4ade80"/>
+    <rect x="5" y="11" width="6" height="3" fill="#15803d"/>
+    <rect x="6" y="2" width="2" height="2" fill="#a855f7"/>
+    <rect x="11" y="2" width="2" height="2" fill="#4ade80"/>
+  </svg>`,
+
+  curse: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="4" y="2" width="8" height="8" fill="#581c87"/>
+    <rect x="3" y="4" width="10" height="5" fill="#7e22ce"/>
+    <rect x="5" y="5" width="2" height="2" fill="#4ade80"/>
+    <rect x="9" y="5" width="2" height="2" fill="#4ade80"/>
+    <rect x="5" y="10" width="6" height="3" fill="#a855f7"/>
+    <rect x="6" y="11" width="1" height="2" fill="#0f172a"/>
+    <rect x="9" y="11" width="1" height="2" fill="#0f172a"/>
+  </svg>`,
+
+  manaSurge: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="7" y="1" width="2" height="14" fill="#38bdf8"/>
+    <rect x="5" y="3" width="6" height="10" fill="#0284c7"/>
+    <rect x="3" y="6" width="10" height="4" fill="#38bdf8"/>
+    <rect x="6" y="4" width="4" height="8" fill="#bae6fd"/>
+    <rect x="7" y="6" width="2" height="4" fill="#ffffff"/>
+    <rect x="2" y="3" width="2" height="2" fill="#fde047"/>
+    <rect x="12" y="11" width="2" height="2" fill="#fde047"/>
+  </svg>`,
+
+  cycle: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="4" y="2" width="8" height="2" fill="#2dd4bf"/>
+    <rect x="10" y="1" width="3" height="4" fill="#5eead4"/>
+    <rect x="2" y="4" width="2" height="6" fill="#0d9488"/>
+    <rect x="12" y="6" width="2" height="6" fill="#0d9488"/>
+    <rect x="4" y="12" width="8" height="2" fill="#2dd4bf"/>
+    <rect x="3" y="11" width="3" height="4" fill="#5eead4"/>
+    <rect x="6" y="6" width="4" height="4" fill="#fde047"/>
+  </svg>`,
+
+  apocalypse: `<svg class="px-icon px-card-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="6" y="1" width="4" height="14" fill="#f43f5e"/>
+    <rect x="7" y="1" width="2" height="14" fill="#fef08a"/>
+    <rect x="1" y="6" width="14" height="4" fill="#f59e0b"/>
+    <rect x="2" y="7" width="12" height="2" fill="#fde047"/>
+    <rect x="4" y="4" width="8" height="8" fill="#fbbf24"/>
+    <rect x="6" y="6" width="4" height="4" fill="#ffffff"/>
+    <rect x="2" y="2" width="2" height="2" fill="#f43f5e"/>
+    <rect x="12" y="2" width="2" height="2" fill="#f43f5e"/>
+    <rect x="2" y="12" width="2" height="2" fill="#f43f5e"/>
+    <rect x="12" y="12" width="2" height="2" fill="#f43f5e"/>
+  </svg>`,
 } as const;
 
 /**

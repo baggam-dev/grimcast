@@ -136,6 +136,7 @@ export class DungeonScene {
   private readonly aoePreviewGroup: THREE.Group;
   private readonly aoePreviewMesh: THREE.Mesh;
   private readonly aoePreviewMat: THREE.MeshBasicMaterial;
+  private readonly linePreviewGroup: THREE.Group;
   private readonly selfZoneGroup: THREE.Group;
   private readonly selfZoneFillMat: THREE.MeshBasicMaterial;
   private readonly selfZoneBorderMat: THREE.MeshBasicMaterial;
@@ -143,6 +144,8 @@ export class DungeonScene {
   private readonly windRuneTex: THREE.CanvasTexture;
   private readonly fireRuneTex: THREE.CanvasTexture;
   private readonly frostRuneTex: THREE.CanvasTexture;
+  private readonly poisonRuneTex: THREE.CanvasTexture;
+  private readonly legendaryRuneTex: THREE.CanvasTexture;
   private readonly meleeTelegraphTex: THREE.CanvasTexture;
   private readonly rangedTelegraphTex: THREE.CanvasTexture;
   private readonly skeletonTex: SpriteTextureSet;
@@ -218,6 +221,8 @@ export class DungeonScene {
     this.windRuneTex = createRuneCircleTexture('#5eead4');
     this.fireRuneTex = createRuneCircleTexture('#ff5e2b');
     this.frostRuneTex = createRuneCircleTexture('#7dd3fc');
+    this.poisonRuneTex = createRuneCircleTexture('#4ade80');
+    this.legendaryRuneTex = createRuneCircleTexture('#fbbf24');
     this.meleeTelegraphTex = createTelegraphIconTexture();
     this.rangedTelegraphTex = createRangedTelegraphTexture();
 
@@ -253,6 +258,25 @@ export class DungeonScene {
     this.aoePreviewGroup.position.y = 0.032;
     this.aoePreviewGroup.visible = false;
     this.scene.add(this.aoePreviewGroup);
+
+    // Linear piercing skillshot preview corridor (e.g., crescendo_wave)
+    this.linePreviewGroup = new THREE.Group();
+    const lineFillGeo = new THREE.PlaneGeometry(1, 1);
+    lineFillGeo.rotateX(-Math.PI / 2);
+    const lineFillMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.3,
+      depthWrite: false,
+    });
+    const lineFillMesh = new THREE.Mesh(lineFillGeo, lineFillMat);
+    const lineEdges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(lineFillGeo),
+      new THREE.LineBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.92 }),
+    );
+    this.linePreviewGroup.add(lineFillMesh, lineEdges);
+    this.linePreviewGroup.visible = false;
+    this.scene.add(this.linePreviewGroup);
 
     // Near-player front barrier drop zone (d in [0.14, SELF_CAST_ZONE_MAX_D])
     const nearPos = logicalToWorld({ x: 0, d: 0.14 }, this.projection.config);
@@ -842,6 +866,7 @@ export class DungeonScene {
   private getFieldZoneTexture(kind: FieldZone['kind']): THREE.CanvasTexture {
     if (kind === 'fire') return this.fireRuneTex;
     if (kind === 'tornado') return this.windRuneTex;
+    if (kind === 'poison') return this.poisonRuneTex;
     return this.oilRuneTex;
   }
 
@@ -1037,34 +1062,63 @@ export class DungeonScene {
       (selection.definition.targetType === 'ground_area' ||
         selection.definition.targetType === 'enemy_or_ground');
 
-    if (isGroundSkillshot) {
+    if (isGroundSkillshot && selection.definition.isLineSkillshot) {
       const targetPos: LogicalPos =
         selection.previewTarget?.kind === 'ground'
           ? { x: selection.previewTarget.x, d: selection.previewTarget.d }
           : hoverLogical ?? { x: 0, d: 0.55 };
+      const nearW = logicalToWorld({ x: targetPos.x, d: 0.08 }, this.projection.config);
+      const farW = logicalToWorld({ x: targetPos.x, d: 1.0 }, this.projection.config);
+      const halfWidthW = Math.max(
+        0.8,
+        logicalRadiusToWorldRadius(
+          Math.max(0.22, selection.definition.areaRadius + areaRadiusBonus * 0.5),
+          this.projection.config,
+        ),
+      );
+      const depthLen = Math.abs(nearW.worldZ - farW.worldZ);
+      this.linePreviewGroup.position.set(nearW.worldX, 0.036, (nearW.worldZ + farW.worldZ) * 0.5);
+      this.linePreviewGroup.scale.set(halfWidthW * 2, 1, depthLen);
+      this.linePreviewGroup.visible = true;
+      this.aoePreviewGroup.visible = false;
+      this.selfZoneGroup.visible = false;
+    } else if (isGroundSkillshot) {
+      const targetPos: LogicalPos =
+        selection.definition.id === 'apocalypse'
+          ? { x: 0, d: 0.55 }
+          : selection.previewTarget?.kind === 'ground'
+            ? { x: selection.previewTarget.x, d: selection.previewTarget.d }
+            : hoverLogical ?? { x: 0, d: 0.55 };
 
       const world = logicalToWorld(targetPos, this.projection.config);
       const extraFusion = selection.isFusion ? fusionRadiusBonus : 0;
-      const radiusWorld = logicalRadiusToWorldRadius(
-        Math.max(0.16, selection.definition.areaRadius + areaRadiusBonus + extraFusion),
-        this.projection.config,
-      );
+      const rawRadius =
+        selection.definition.id === 'apocalypse'
+          ? 0.92
+          : Math.max(0.16, selection.definition.areaRadius + areaRadiusBonus + extraFusion);
+      const radiusWorld = logicalRadiusToWorldRadius(rawRadius, this.projection.config);
 
       this.aoePreviewMat.map =
-        selection.definition.theme === 'wind'
-          ? this.windRuneTex
-          : selection.definition.theme === 'fire'
-            ? this.fireRuneTex
-            : selection.definition.theme === 'frost'
-              ? this.frostRuneTex
-              : this.oilRuneTex;
+        selection.definition.theme === 'legendary'
+          ? this.legendaryRuneTex
+          : selection.definition.theme === 'poison'
+            ? this.poisonRuneTex
+            : selection.definition.theme === 'wind'
+              ? this.windRuneTex
+              : selection.definition.theme === 'fire'
+                ? this.fireRuneTex
+                : selection.definition.theme === 'frost'
+                  ? this.frostRuneTex
+                  : this.oilRuneTex;
       this.aoePreviewMat.needsUpdate = true;
       this.aoePreviewGroup.position.set(world.worldX, 0.032, world.worldZ);
       this.aoePreviewMesh.scale.set(radiusWorld, 1, radiusWorld);
       this.aoePreviewGroup.visible = true;
+      this.linePreviewGroup.visible = false;
       this.selfZoneGroup.visible = false;
     } else if (selection.kind === 'selected' && selection.definition.targetType === 'self') {
       this.aoePreviewGroup.visible = false;
+      this.linePreviewGroup.visible = false;
       this.selfZoneGroup.visible = true;
       const hovered = isInSelfCastZone(hoverLogical);
       const pulse = 0.04 * Math.sin(this.elapsedSec * 7);
@@ -1074,6 +1128,7 @@ export class DungeonScene {
       this.selfZoneBorderMat.opacity = hovered ? 0.95 : 0.52;
     } else {
       this.aoePreviewGroup.visible = false;
+      this.linePreviewGroup.visible = false;
       this.selfZoneGroup.visible = false;
     }
   }
@@ -1125,47 +1180,98 @@ export class DungeonScene {
           durationSec: Math.max(0.08, evt.travelTicks / TICK_RATE),
         });
       }
+    } else if (evt.kind === 'dot_tick') {
+      const world = logicalToWorld(evt.pos, this.projection.config);
+      const colors = evt.source === 'poison' ? [0x4ade80, 0x16a34a] : [0xc084fc, 0x9333ea];
+      this.spawnSparkBurst(world.worldX, 1.0, world.worldZ, colors, 5, 1.6, 0.28, 2.2);
     } else if (evt.kind === 'effect_hit' && evt.pos) {
+      if (evt.effectKind === 'crescendo_wave') {
+        const laneX = evt.pos.x;
+        const palette = [0x38bdf8, 0xfde047, 0x818cf8];
+        for (const dStep of [0.22, 0.45, 0.68, 0.9]) {
+          const w = logicalToWorld({ x: laneX, d: dStep }, this.projection.config);
+          this.spawnBurst(w.worldX, 0.85, w.worldZ, this.windRuneTex, 2.4);
+          this.spawnShockwave(w.worldX, w.worldZ, 0x38bdf8, 2.3, 0.42);
+          this.spawnSparkBurst(w.worldX, 0.9, w.worldZ, palette, 10, 3.6, 0.45, 4.0);
+        }
+        const mid = logicalToWorld({ x: laneX, d: 0.52 }, this.projection.config);
+        this.spawnFlashLight(mid.worldX, 1.8, mid.worldZ, 0x38bdf8, 12, 0.42);
+        this.trauma = Math.min(1, this.trauma + 0.52);
+        return;
+      }
+
+      if (evt.effectKind === 'apocalypse') {
+        const palette = [0xfbbf24, 0xf43f5e, 0xfef08a];
+        const pillars: Array<[number, number]> = [
+          [-0.55, 0.42],
+          [0.55, 0.42],
+          [0, 0.58],
+          [-0.4, 0.82],
+          [0.4, 0.82],
+        ];
+        for (const [px, pd] of pillars) {
+          const w = logicalToWorld({ x: px, d: pd }, this.projection.config);
+          this.spawnBurst(w.worldX, 1.4, w.worldZ, this.legendaryRuneTex, 3.8);
+          this.spawnShockwave(w.worldX, w.worldZ, 0xfbbf24, 3.4, 0.55);
+          this.spawnSparkBurst(w.worldX, 1.1, w.worldZ, palette, 14, 5.2, 0.62, 6.2);
+        }
+        const center = logicalToWorld({ x: 0, d: 0.55 }, this.projection.config);
+        this.spawnFlashLight(center.worldX, 3.2, center.worldZ, 0xfbbf24, 18, 0.55);
+        this.trauma = Math.min(1, this.trauma + 0.85);
+        return;
+      }
+
       const world = logicalToWorld(evt.pos, this.projection.config);
       const isHeavy =
         evt.effectKind === 'meteor' ||
         evt.effectKind === 'inferno' ||
         evt.effectKind === 'blizzard' ||
-        evt.effectKind === 'thunderstorm';
+        evt.effectKind === 'thunderstorm' ||
+        evt.effectKind === 'earthshatter' ||
+        evt.effectKind === 'plague_field' ||
+        evt.effectKind === 'soul_drain';
       const tex =
-        evt.effectKind === 'frost' ||
-        evt.effectKind === 'blizzard' ||
-        evt.effectKind === 'tornado' ||
-        evt.effectKind === 'chain_lightning' ||
-        evt.effectKind === 'thunderstorm'
-          ? this.windRuneTex
-          : evt.effectKind === 'oil'
-            ? this.oilRuneTex
-            : this.fireRuneTex;
+        evt.effectKind === 'poison_cloud' || evt.effectKind === 'plague_field'
+          ? this.poisonRuneTex
+          : evt.effectKind === 'frost' ||
+              evt.effectKind === 'blizzard' ||
+              evt.effectKind === 'tornado' ||
+              evt.effectKind === 'chain_lightning' ||
+              evt.effectKind === 'thunderstorm'
+            ? this.windRuneTex
+            : evt.effectKind === 'oil' ||
+                evt.effectKind === 'bash' ||
+                evt.effectKind === 'earthshatter'
+              ? this.oilRuneTex
+              : this.fireRuneTex;
       const size =
         evt.effectKind === 'meteor'
           ? 4.4
-          : evt.effectKind === 'inferno' ||
-              evt.effectKind === 'blizzard' ||
-              evt.effectKind === 'thunderstorm'
+          : isHeavy
             ? 3.7
             : evt.effectKind === 'fireball' || evt.effectKind === 'chain_lightning'
               ? 2.0
-              : 1.45;
+              : 1.5;
       const palette =
         evt.effectKind === 'chain_lightning' || evt.effectKind === 'thunderstorm'
           ? [0xfde047, 0x38bdf8, 0xc084fc]
-          : evt.effectKind === 'siphon'
-            ? [0xf43f5e, 0x34d399, 0xfef08a]
-            : evt.effectKind === 'frost' || evt.effectKind === 'blizzard'
-              ? [0x38bdf8, 0xe0f2fe, 0x0284c7]
-              : evt.effectKind === 'tornado'
-                ? [0x2dd4bf, 0xccfbf1, 0x14b8a6]
-                : evt.effectKind === 'oil'
-                  ? [0xd4a24c, 0xfde047, 0x78350f]
-                  : evt.effectKind === 'meteor'
-                    ? [0xff4500, 0xfef08a, 0xf97316]
-                    : [0xff6b24, 0xfde047, 0xef4444];
+          : evt.effectKind === 'poison_cloud' || evt.effectKind === 'plague_field'
+            ? [0x4ade80, 0xa855f7, 0x16a34a]
+            : evt.effectKind === 'curse_burn'
+              ? [0xc084fc, 0x4ade80, 0x7e22ce]
+              : evt.effectKind === 'bash' || evt.effectKind === 'earthshatter'
+                ? [0xfbbf24, 0xe0f2fe, 0xd97706]
+                : evt.effectKind === 'siphon' || evt.effectKind === 'soul_drain'
+                  ? [0xf43f5e, 0x34d399, 0xfef08a]
+                  : evt.effectKind === 'frost' || evt.effectKind === 'blizzard'
+                    ? [0x38bdf8, 0xe0f2fe, 0x0284c7]
+                    : evt.effectKind === 'tornado'
+                      ? [0x2dd4bf, 0xccfbf1, 0x14b8a6]
+                      : evt.effectKind === 'oil'
+                        ? [0xd4a24c, 0xfde047, 0x78350f]
+                        : evt.effectKind === 'meteor'
+                          ? [0xff4500, 0xfef08a, 0xf97316]
+                          : [0xff6b24, 0xfde047, 0xef4444];
 
       this.spawnBurst(world.worldX, 0.95, world.worldZ + 0.14, tex, size);
       this.spawnShockwave(world.worldX, world.worldZ, palette[0], isHeavy ? 3.8 : 1.9, isHeavy ? 0.48 : 0.34);
@@ -1285,7 +1391,16 @@ export class DungeonScene {
   }
 
   private getThemePalette(
-    theme: 'fire' | 'frost' | 'oil' | 'wind' | 'shield' | 'heal' | 'arcane',
+    theme:
+      | 'fire'
+      | 'frost'
+      | 'oil'
+      | 'wind'
+      | 'shield'
+      | 'heal'
+      | 'arcane'
+      | 'poison'
+      | 'legendary',
     isMeteor: boolean,
   ): readonly number[] {
     if (isMeteor) return [0xff4500, 0xfef08a, 0xf97316];
@@ -1302,6 +1417,10 @@ export class DungeonScene {
         return [0x34d399, 0xfef08a, 0x10b981];
       case 'arcane':
         return [0xc084fc, 0xfef08a, 0x9333ea];
+      case 'poison':
+        return [0x4ade80, 0xa855f7, 0x16a34a];
+      case 'legendary':
+        return [0xfbbf24, 0xf43f5e, 0xfef08a];
       default:
         return [0xff6b24, 0xfde047, 0xef4444];
     }

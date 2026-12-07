@@ -57,7 +57,7 @@ export interface EnemyEntity extends PickableEnemy {
   readonly nameKo: string;
   readonly archetype: EnemyArchetype;
   readonly moveImmune: boolean;
-  readonly frontGuard: boolean;
+  frontGuard: boolean;
   x: number;
   d: number;
   hp: number;
@@ -73,6 +73,13 @@ export interface EnemyEntity extends PickableEnemy {
   recoverRemainingTicks: number;
   slowRemainingTicks: number;
   slowFactor: number;
+  stunRemainingTicks: number;
+  poisonRemainingTicks: number;
+  poisonDps: number;
+  curseRemainingTicks: number;
+  curseDps: number;
+  vulnerableRemainingTicks: number;
+  dotTickCounter: number;
   hitFlashTicks: number;
   controlResistTicks: number;
   beingPulled: boolean;
@@ -402,6 +409,13 @@ export function createEnemyFromSpec(id: number, spec: WaveEnemySpawnSpec): Enemy
     recoverRemainingTicks: 0,
     slowRemainingTicks: 0,
     slowFactor: 0,
+    stunRemainingTicks: 0,
+    poisonRemainingTicks: 0,
+    poisonDps: 0,
+    curseRemainingTicks: 0,
+    curseDps: 0,
+    vulnerableRemainingTicks: 0,
+    dotTickCounter: 0,
     hitFlashTicks: 0,
     controlResistTicks: 0,
     beingPulled: false,
@@ -414,11 +428,16 @@ export function createEnemyFromSpec(id: number, spec: WaveEnemySpawnSpec): Enemy
 export function applyDamageToEnemy(
   enemy: EnemyEntity,
   amount: number,
-  options?: { isDirectProjectile?: boolean },
+  options?: { isDirectProjectile?: boolean; ignoreGuard?: boolean },
 ): { dealt: number; killed: boolean; guarded: boolean } {
   if (!enemy.alive || amount <= 0) return { dealt: 0, killed: false, guarded: false };
-  const guarded = Boolean(enemy.frontGuard && options?.isDirectProjectile);
-  const effectiveAmount = guarded ? Math.max(1, Math.round(amount * 0.5)) : amount;
+  const guarded = Boolean(
+    enemy.frontGuard && options?.isDirectProjectile && !options?.ignoreGuard,
+  );
+  let effectiveAmount = guarded ? Math.max(1, Math.round(amount * 0.5)) : amount;
+  if (enemy.vulnerableRemainingTicks > 0) {
+    effectiveAmount = Math.max(effectiveAmount + 1, Math.round(effectiveAmount * 1.25));
+  }
   const dealt = Math.min(enemy.hp, effectiveAmount);
   enemy.hp -= dealt;
   enemy.hitFlashTicks = 7;
@@ -465,6 +484,30 @@ export function stepEnemyStateMachine(
   extraSlowFactor = 0,
 ): EnemyTickResult {
   if (!enemy.alive || enemy.phase === 'dead') {
+    return {
+      struckPlayer: false,
+      firedReflectableProjectile: false,
+      shouldSummonMinion: false,
+      shouldHealAlly: false,
+      selfDestructed: false,
+      damage: 0,
+    };
+  }
+
+  if (enemy.poisonRemainingTicks > 0) {
+    enemy.poisonRemainingTicks -= 1;
+    if (enemy.poisonRemainingTicks <= 0) enemy.poisonDps = 0;
+  }
+  if (enemy.curseRemainingTicks > 0) {
+    enemy.curseRemainingTicks -= 1;
+    if (enemy.curseRemainingTicks <= 0) enemy.curseDps = 0;
+  }
+  if (enemy.vulnerableRemainingTicks > 0) {
+    enemy.vulnerableRemainingTicks -= 1;
+  }
+  if (enemy.stunRemainingTicks > 0) {
+    enemy.stunRemainingTicks -= 1;
+    enemy.windupProgressTicks = 0;
     return {
       struckPlayer: false,
       firedReflectableProjectile: false,

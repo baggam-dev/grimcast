@@ -620,4 +620,165 @@ describe('Dungeon Expansion (7-tier map, Goblin, Heal card, Room Modifiers)', ()
     expect(evts2.some((e) => e.kind === 'counter_parry')).toBe(true);
     expect(battle.mana).toBeGreaterThanOrEqual(manaBefore + 0.5);
   });
+
+  it('Phase 1 cards: bash breaks frontGuard & stuns, crescendo_wave pierces linear lane, and meteor costs 5 mana', () => {
+    expect(STAGE_B_CARD_CATALOG.meteor.manaCost).toBe(5);
+    expect(STAGE_B_CARD_CATALOG.apocalypse.manaCost).toBe(7);
+    expect(STAGE_B_CARD_CATALOG.apocalypse.rarity).toBe('legendary');
+
+    const battle = new BattleState({
+      seed: 9501,
+      deckDefinitionIds: ['bash', 'crescendo_wave', 'fireball', 'frost', 'oil'],
+      waves: [
+        {
+          waveNumber: 1,
+          enemies: [
+            { nameKo: '철벽 방패병', archetype: 'shieldbearer', x: 0.0, d: 0.25, maxHp: 80, attackDamage: 12, moveSpeedPerSec: 0, windupSec: 2.0 },
+            { nameKo: '후열 마법사', archetype: 'mage', x: 0.05, d: 0.88, maxHp: 50, attackDamage: 12, moveSpeedPerSec: 0, windupSec: 2.0 },
+            { nameKo: '측면 해골', archetype: 'skeleton', x: 0.72, d: 0.5, maxHp: 50, attackDamage: 10, moveSpeedPerSec: 0, windupSec: 2.0 },
+          ],
+        },
+      ],
+    });
+    battle.mana = 10;
+    const shield = battle.enemies[0];
+    const mage = battle.enemies[1];
+    const side = battle.enemies[2];
+    expect(shield.frontGuard).toBe(true);
+
+    // 1) Cast bash on shieldbearer -> breaks frontGuard, deals 8 dmg, stuns & knocks back
+    const bashCard = battle.deck.handSlots.find((c) => c?.definitionId === 'bash')!;
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: { selectedInstanceIds: [bashCard.instanceId], target: { kind: 'enemy', enemyId: shield.id } },
+    });
+    for (let i = 0; i < 4; i++) battle.stepTick();
+    expect(shield.frontGuard).toBe(false);
+    expect(shield.hp).toBe(72);
+    expect(shield.stunRemainingTicks).toBeGreaterThan(20);
+    expect(shield.d).toBeGreaterThan(0.25);
+
+    // 2) Cast crescendo_wave down x=0 lane -> hits BOTH shieldbearer (front) and mage (back), misses side (x=0.72)
+    const waveCard = battle.deck.handSlots.find((c) => c?.definitionId === 'crescendo_wave')!;
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: { selectedInstanceIds: [waveCard.instanceId], target: { kind: 'ground', x: 0.0, d: 0.5 } },
+    });
+    for (let i = 0; i < 5; i++) battle.stepTick();
+    expect(shield.hp).toBe(54);
+    expect(mage.hp).toBe(32);
+    expect(mage.stunRemainingTicks).toBeGreaterThan(50);
+    expect(side.hp).toBe(50); // outside lane corridor
+  });
+
+  it('Phase 1 cards: poison_cloud and curse_burn apply guard-ignoring DoT ticks and +25% vulnerable', () => {
+    const battle = new BattleState({
+      seed: 9502,
+      deckDefinitionIds: ['poison_cloud', 'curse_burn', 'fireball', 'frost', 'oil'],
+      waves: [
+        {
+          waveNumber: 1,
+          enemies: [
+            { nameKo: '철벽 방패병', archetype: 'shieldbearer', x: 0.0, d: 0.55, maxHp: 100, attackDamage: 12, moveSpeedPerSec: 0, windupSec: 5.0 },
+          ],
+        },
+      ],
+    });
+    battle.mana = 10;
+    const shield = battle.enemies[0];
+
+    const poisonCard = battle.deck.handSlots.find((c) => c?.definitionId === 'poison_cloud')!;
+    const curseCard = battle.deck.handSlots.find((c) => c?.definitionId === 'curse_burn')!;
+
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: { selectedInstanceIds: [poisonCard.instanceId], target: { kind: 'ground', x: 0.0, d: 0.55 } },
+    });
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: { selectedInstanceIds: [curseCard.instanceId], target: { kind: 'enemy', enemyId: shield.id } },
+    });
+
+    let dotEvents = 0;
+    for (let i = 0; i < 36; i++) {
+      const evts = battle.stepTick();
+      dotEvents += evts.filter((e) => e.kind === 'dot_tick').length;
+    }
+    expect(dotEvents).toBeGreaterThanOrEqual(2);
+    expect(shield.vulnerableRemainingTicks).toBeGreaterThan(0);
+    expect(shield.hp).toBeLessThan(85);
+  });
+
+  it('Phase 1 cards: mana_surge, arcane_cycle (conserving deck), and legendary apocalypse full-board + projectile wipe', () => {
+    const battle = new BattleState({
+      seed: 9503,
+      deckDefinitionIds: [
+        'mana_surge',
+        'arcane_cycle',
+        'apocalypse',
+        'fireball',
+        'frost',
+        'oil',
+        'tornado',
+        'heal',
+        'bash',
+        'siphon',
+      ],
+      waves: [
+        {
+          waveNumber: 1,
+          enemies: [
+            { nameKo: '철벽 방패병', archetype: 'shieldbearer', x: -0.6, d: 0.35, maxHp: 90, attackDamage: 12, moveSpeedPerSec: 0, windupSec: 3.0 },
+            { nameKo: '심연 마법사', archetype: 'mage', x: 0.65, d: 0.9, maxHp: 60, attackDamage: 12, moveSpeedPerSec: 0, windupSec: 3.0 },
+          ],
+        },
+      ],
+    });
+    battle.mana = 5.0;
+    battle.vitals.shield = 10;
+
+    // Place our 3 test cards directly in hand for deterministic verification
+    battle.deck.handSlots[0] = { instanceId: 901, definitionId: 'mana_surge' };
+    battle.deck.handSlots[1] = { instanceId: 902, definitionId: 'arcane_cycle' };
+    battle.deck.handSlots[2] = { instanceId: 903, definitionId: 'apocalypse' };
+
+    // 1) mana_surge (0 mana) -> +2.0 mana & +4 shield
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: { selectedInstanceIds: [901], target: { kind: 'self' } },
+    });
+    battle.stepTick();
+    expect(battle.mana).toBeGreaterThanOrEqual(7.0);
+    expect(battle.vitals.shield).toBe(14);
+
+    // 2) apocalypse (7 mana) -> hits BOTH enemies ignoring frontGuard (48 dmg each) + stuns + clears incoming projectiles
+    battle.enemyProjectiles.push({
+      id: 999,
+      originEnemyId: battle.enemies[1].id,
+      x: 0.2,
+      d: 0.45,
+      damage: 14,
+      speedPerTick: 0.02,
+      reflected: false,
+    });
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: { selectedInstanceIds: [903], target: { kind: 'ground', x: 0, d: 0.5 } },
+    });
+    for (let i = 0; i < 5; i++) battle.stepTick();
+    expect(battle.enemies[0].hp).toBe(90 - 48);
+    expect(battle.enemies[1].hp).toBe(60 - 48);
+    expect(battle.enemies.every((e) => e.stunRemainingTicks > 30)).toBe(true);
+    expect(battle.enemyProjectiles.length).toBe(0);
+
+    // 3) arcane_cycle (1 mana) -> cycles remaining hand and refunds +0.5 mana
+    battle.mana = 2.0;
+    battle.enqueueCommand({
+      kind: 'cast',
+      command: { selectedInstanceIds: [902], target: { kind: 'self' } },
+    });
+    battle.stepTick();
+    expect(battle.mana).toBeGreaterThanOrEqual(1.5);
+    expect(battle.deck.getHandCards().length).toBe(5);
+  });
 });

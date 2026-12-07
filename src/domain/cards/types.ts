@@ -4,11 +4,19 @@ export interface EffectSpec {
   readonly kind:
     | 'damage'
     | 'slow'
+    | 'stun'
+    | 'guard_break'
     | 'oil_field'
+    | 'poison_field'
+    | 'dot_curse'
     | 'tornado_pull'
     | 'shield_restore'
     | 'hp_restore'
     | 'mana_focus'
+    | 'mana_burst'
+    | 'hand_cycle'
+    | 'line_stun'
+    | 'full_apocalypse'
     | 'meteor';
   readonly value: number;
   readonly durationSec?: number;
@@ -23,7 +31,18 @@ export interface CardDefinition {
   readonly fusionResultId?: string;
   readonly effects: readonly EffectSpec[];
   readonly shortDescKo: string;
-  readonly theme: 'fire' | 'frost' | 'oil' | 'wind' | 'shield' | 'heal' | 'arcane';
+  readonly theme:
+    | 'fire'
+    | 'frost'
+    | 'oil'
+    | 'wind'
+    | 'shield'
+    | 'heal'
+    | 'arcane'
+    | 'poison'
+    | 'legendary';
+  readonly rarity?: 'common' | 'rare' | 'legendary';
+  readonly isLineSkillshot?: boolean;
 }
 
 export interface CardInstance {

@@ -46,7 +46,14 @@ const DRAG_THRESHOLD_PX = 10;
 function getCardSvg(theme: CardDefinition['theme'], cardId?: string): string {
   if (cardId === 'meteor') return PIXEL_ICONS.meteor;
   if (cardId === 'chain_lightning' || cardId === 'thunderstorm') return PIXEL_ICONS.lightning;
-  if (cardId === 'siphon') return PIXEL_ICONS.siphon;
+  if (cardId === 'siphon' || cardId === 'soul_drain') return PIXEL_ICONS.siphon;
+  if (cardId === 'bash' || cardId === 'earthshatter') return PIXEL_ICONS.bash;
+  if (cardId === 'crescendo_wave') return PIXEL_ICONS.crescendo;
+  if (cardId === 'poison_cloud' || cardId === 'plague_field') return PIXEL_ICONS.poison;
+  if (cardId === 'curse_burn') return PIXEL_ICONS.curse;
+  if (cardId === 'mana_surge') return PIXEL_ICONS.manaSurge;
+  if (cardId === 'arcane_cycle') return PIXEL_ICONS.cycle;
+  if (cardId === 'apocalypse') return PIXEL_ICONS.apocalypse;
   switch (theme) {
     case 'fire':
       return PIXEL_ICONS.fire;
@@ -62,6 +69,10 @@ function getCardSvg(theme: CardDefinition['theme'], cardId?: string): string {
       return PIXEL_ICONS.heal;
     case 'arcane':
       return PIXEL_ICONS.arcane;
+    case 'poison':
+      return PIXEL_ICONS.poison;
+    case 'legendary':
+      return PIXEL_ICONS.apocalypse;
   }
 }
 
@@ -1100,16 +1111,55 @@ export class BattleHud {
   private onBattleEvent(evt: BattleEvent): void {
     if (evt.kind === 'cast_succeeded') {
       this.triggerStaffRecoil(evt.definition.theme);
+    } else if (evt.kind === 'dot_tick') {
+      const pt = this.projectLogical(evt.pos);
+      const label = evt.source === 'poison' ? `☠ -${evt.damage}` : `✦ -${evt.damage}`;
+      this.spawnFloatingText(label, pt.x, pt.y - 14, evt.source === 'poison' ? 'heal' : 'combo');
     } else if (evt.kind === 'effect_hit') {
-      if (evt.damage > 0 && evt.pos) {
+      if (evt.effectKind === 'mana_surge') {
+        this.spawnFloatingText(
+          `⚡ 마나 +2 · 실드 +${evt.shieldRestored}`,
+          window.innerWidth * 0.5,
+          window.innerHeight * 0.6,
+          'combo',
+        );
+      } else if (evt.effectKind === 'arcane_cycle') {
+        this.spawnFloatingText(
+          `🔄 손패 ${evt.splashHits}장 교체 · 마나 +0.5`,
+          window.innerWidth * 0.5,
+          window.innerHeight * 0.6,
+          'combo',
+        );
+      } else if (evt.damage > 0 && evt.pos) {
         const pt = this.projectLogical(evt.pos);
         if (evt.guarded) {
           this.spawnFloatingText(`🛡 방패 반감! -${evt.damage}`, pt.x, pt.y - 16, 'shield');
+        } else if (evt.effectKind === 'apocalypse') {
+          const projNote =
+            evt.projectilesCleared && evt.projectilesCleared > 0
+              ? ` · 투사체 ${evt.projectilesCleared} 소멸`
+              : '';
+          this.spawnFloatingText(
+            `✦ 종말의 심판! -${evt.damage} ×${evt.splashHits}${projNote}`,
+            window.innerWidth * 0.5,
+            window.innerHeight * 0.36,
+            'heavy',
+          );
+        } else if (evt.effectKind === 'crescendo_wave') {
+          this.spawnFloatingText(
+            `🎵 공명 파동! -${evt.damage} (2.2초 기절)`,
+            pt.x,
+            pt.y - 18,
+            'combo',
+          );
         } else {
           const isHeavy =
             evt.effectKind === 'inferno' ||
             evt.effectKind === 'blizzard' ||
             evt.effectKind === 'thunderstorm' ||
+            evt.effectKind === 'earthshatter' ||
+            evt.effectKind === 'plague_field' ||
+            evt.effectKind === 'soul_drain' ||
             evt.effectKind === 'meteor';
           const isFrost = evt.effectKind === 'frost' || evt.effectKind === 'blizzard';
           const isLightning =
@@ -1127,12 +1177,25 @@ export class BattleHud {
           const suffix = evt.splashHits > 1 ? ` ×${evt.splashHits}` : '';
           this.spawnFloatingText(`${prefix}-${evt.damage}${suffix}`, pt.x, pt.y - 12, cls);
         }
+        if (evt.guardBroken) {
+          this.spawnFloatingText('💥 방패 파괴!', pt.x, pt.y - 32, 'combo');
+        } else if (evt.stunApplied && evt.effectKind !== 'crescendo_wave' && evt.effectKind !== 'apocalypse') {
+          this.spawnFloatingText('💫 기절!', pt.x, pt.y - 30, 'combo');
+        }
         if (evt.hpRestored && evt.hpRestored > 0) {
           this.spawnFloatingText(
             `+${evt.hpRestored} HP 흡수`,
             window.innerWidth * 0.5,
             window.innerHeight * 0.6,
             'heal',
+          );
+        }
+        if (evt.shieldRestored > 0) {
+          this.spawnFloatingText(
+            `+${evt.shieldRestored} 실드`,
+            window.innerWidth * 0.5,
+            window.innerHeight * 0.64,
+            'shield',
           );
         }
       } else if (evt.shieldRestored > 0) {

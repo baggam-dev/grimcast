@@ -3,7 +3,7 @@ import {
   type LogicalPos,
 } from '../spatial/BattleProjectionMath.ts';
 
-export type FieldZoneKind = 'oil' | 'fire' | 'tornado';
+export type FieldZoneKind = 'oil' | 'fire' | 'tornado' | 'poison';
 
 export interface FieldZone {
   readonly id: number;
@@ -13,6 +13,7 @@ export interface FieldZone {
   readonly radius: number;
   remainingTicks: number;
   burnTickCounter: number;
+  readonly dps?: number;
 }
 
 export interface IgnitionResult {
@@ -22,13 +23,15 @@ export interface IgnitionResult {
 export const OIL_DURATION_TICKS = 210; // 7.0s
 export const FIRE_DURATION_TICKS = 135; // 4.5s
 export const TORNADO_DURATION_TICKS = 75; // 2.5s
+export const POISON_DURATION_TICKS = 180; // 6.0s
 export const FIRE_BURN_INTERVAL_TICKS = 18; // 0.6s
+export const POISON_PULSE_INTERVAL_TICKS = 15; // 0.5s
 export const FIRE_IGNITION_BURST_DAMAGE = 12;
 export const FIRE_BURN_TICK_DAMAGE = 6;
 export const OIL_SLOW_FACTOR = 0.25;
 
 /**
- * Pure domain floor field manager for Oil, Ignited Fire, and Tornado zones.
+ * Pure domain floor field manager for Oil, Ignited Fire, Tornado, and Poison zones.
  * All distance checks use logicalGroundDistance for 1:1 parity with 3D floor circles.
  */
 export class FieldEffectSystem {
@@ -40,13 +43,16 @@ export class FieldEffectSystem {
     pos: LogicalPos,
     radius: number,
     durationTicks?: number,
+    dps?: number,
   ): FieldZone {
     const defaultDuration =
       kind === 'oil'
         ? OIL_DURATION_TICKS
         : kind === 'fire'
           ? FIRE_DURATION_TICKS
-          : TORNADO_DURATION_TICKS;
+          : kind === 'poison'
+            ? POISON_DURATION_TICKS
+            : TORNADO_DURATION_TICKS;
 
     const zone: FieldZone = {
       id: this.nextZoneId++,
@@ -56,6 +62,7 @@ export class FieldEffectSystem {
       radius,
       remainingTicks: durationTicks ?? defaultDuration,
       burnTickCounter: 0,
+      dps,
     };
     this.zones.push(zone);
     return zone;
@@ -80,9 +87,10 @@ export class FieldEffectSystem {
     return { ignitedZones: ignited };
   }
 
-  /** Advances zone timers and returns fire zones that should pulse burn damage this tick. */
-  stepTick(): { burnPulses: FieldZone[] } {
+  /** Advances zone timers and returns fire/poison zones that should pulse damage this tick. */
+  stepTick(): { burnPulses: FieldZone[]; poisonPulses: FieldZone[] } {
     const burnPulses: FieldZone[] = [];
+    const poisonPulses: FieldZone[] = [];
 
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const z = this.zones[i];
@@ -94,6 +102,12 @@ export class FieldEffectSystem {
           z.burnTickCounter = 0;
           burnPulses.push(z);
         }
+      } else if (z.kind === 'poison') {
+        z.burnTickCounter += 1;
+        if (z.burnTickCounter >= POISON_PULSE_INTERVAL_TICKS) {
+          z.burnTickCounter = 0;
+          poisonPulses.push(z);
+        }
       }
 
       if (z.remainingTicks <= 0) {
@@ -101,7 +115,7 @@ export class FieldEffectSystem {
       }
     }
 
-    return { burnPulses };
+    return { burnPulses, poisonPulses };
   }
 
   isInsideZone(pos: LogicalPos, zone: FieldZone): boolean {

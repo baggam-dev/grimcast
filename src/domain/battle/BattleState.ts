@@ -73,6 +73,16 @@ export interface ScheduledEffect {
     | 'chain_lightning'
     | 'thunderstorm'
     | 'siphon'
+    | 'soul_drain'
+    | 'bash'
+    | 'earthshatter'
+    | 'crescendo_wave'
+    | 'poison_cloud'
+    | 'plague_field'
+    | 'curse_burn'
+    | 'mana_surge'
+    | 'arcane_cycle'
+    | 'apocalypse'
     | 'oil'
     | 'tornado'
     | 'shield_charge'
@@ -134,6 +144,17 @@ export type BattleEvent =
       readonly shieldRestored: number;
       readonly hpRestored?: number;
       readonly guarded?: boolean;
+      readonly guardBroken?: boolean;
+      readonly stunApplied?: boolean;
+      readonly projectilesCleared?: number;
+    }
+  | {
+      readonly kind: 'dot_tick';
+      readonly tick: number;
+      readonly enemyId: number;
+      readonly pos: LogicalPos;
+      readonly damage: number;
+      readonly source: 'poison' | 'curse';
     }
   | {
       readonly kind: 'combo_triggered';
@@ -500,13 +521,27 @@ export class BattleState {
         ? METEOR_DELAY_TICKS
         : effectKind === 'fireball'
           ? 6
-          : effectKind === 'inferno' || effectKind === 'blizzard' || effectKind === 'thunderstorm'
+          : effectKind === 'inferno' ||
+              effectKind === 'blizzard' ||
+              effectKind === 'thunderstorm' ||
+              effectKind === 'plague_field' ||
+              effectKind === 'soul_drain'
             ? 8
-            : effectKind === 'frost' || effectKind === 'chain_lightning' || effectKind === 'siphon'
+            : effectKind === 'frost' ||
+                effectKind === 'chain_lightning' ||
+                effectKind === 'siphon' ||
+                effectKind === 'curse_burn' ||
+                effectKind === 'crescendo_wave' ||
+                effectKind === 'apocalypse'
               ? 3
-              : effectKind === 'oil' || effectKind === 'tornado'
+              : effectKind === 'oil' ||
+                  effectKind === 'tornado' ||
+                  effectKind === 'poison_cloud' ||
+                  effectKind === 'earthshatter'
                 ? 3
-                : 0;
+                : effectKind === 'bash'
+                  ? 2
+                  : 0;
 
     this.scheduledEffects.push({
       id: this.nextEffectId++,
@@ -535,7 +570,13 @@ export class BattleState {
             ? 'lightning_fusion'
             : def.id === 'bastion'
               ? 'shield_fusion'
-              : 'fireball_fusion';
+              : def.id === 'earthshatter'
+                ? 'bash_fusion'
+                : def.id === 'plague_field'
+                  ? 'poison_fusion'
+                  : def.id === 'soul_drain'
+                    ? 'siphon_fusion'
+                    : 'fireball_fusion';
       this.tickEvents.push({
         kind: 'combo_triggered',
         tick: this.currentTick,
@@ -559,6 +600,26 @@ export class BattleState {
         return 'thunderstorm';
       case 'siphon':
         return 'siphon';
+      case 'soul_drain':
+        return 'soul_drain';
+      case 'bash':
+        return 'bash';
+      case 'earthshatter':
+        return 'earthshatter';
+      case 'crescendo_wave':
+        return 'crescendo_wave';
+      case 'poison_cloud':
+        return 'poison_cloud';
+      case 'plague_field':
+        return 'plague_field';
+      case 'curse_burn':
+        return 'curse_burn';
+      case 'mana_surge':
+        return 'mana_surge';
+      case 'arcane_cycle':
+        return 'arcane_cycle';
+      case 'apocalypse':
+        return 'apocalypse';
       case 'oil':
         return 'oil';
       case 'tornado':
@@ -1165,6 +1226,357 @@ export class BattleState {
         continue;
       }
 
+      if (effect.kind === 'soul_drain' && effect.fallbackPos) {
+        const radius = Math.max(0.24, 0.44 + radiusBonus + this.stats.fusionRadiusBonus);
+        const dmg = Math.max(1, 26 + sp + this.stats.fusionDamageBonus);
+        let totalDamage = 0;
+        let hitCount = 0;
+        for (const enemy of this.enemies) {
+          if (!enemy.alive) continue;
+          if (logicalGroundDistance(effect.fallbackPos, { x: enemy.x, d: enemy.d }) <= radius) {
+            const res = applyDamageToEnemy(enemy, dmg, { isDirectProjectile: false });
+            totalDamage += res.dealt;
+            this.totalDamageDealt += res.dealt;
+            hitCount += 1;
+            if (res.killed) this.onEnemyKilled(enemy);
+          }
+        }
+        const beforeHp = this.vitals.hp;
+        this.vitals.hp = Math.min(this.vitals.maxHp, this.vitals.hp + 14);
+        const hpRestored = this.vitals.hp - beforeHp;
+        const shieldRestored = restorePlayerShield(
+          this.vitals,
+          14 + Math.max(0, this.stats.shieldRestoreBonus),
+          this.stats.shieldCap,
+        );
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'soul_drain',
+          enemyId: null,
+          pos: effect.fallbackPos,
+          damage: totalDamage,
+          splashHits: hitCount,
+          shieldRestored,
+          hpRestored,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'mana_surge') {
+        this.mana = Math.min(this.config.maxMana, this.mana + 2.0);
+        const shieldRestored = restorePlayerShield(this.vitals, 4, this.stats.shieldCap);
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'mana_surge',
+          enemyId: null,
+          pos: null,
+          damage: 0,
+          splashHits: 0,
+          shieldRestored,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'arcane_cycle') {
+        const handCopy = [...this.deck.getHandCards()];
+        for (const c of handCopy) {
+          this.deck.discardFromHand(c.instanceId);
+        }
+        this.mana = Math.min(this.config.maxMana, this.mana + 0.5);
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'arcane_cycle',
+          enemyId: null,
+          pos: null,
+          damage: 0,
+          splashHits: handCopy.length,
+          shieldRestored: 0,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'bash') {
+        let primary: EnemyEntity | undefined;
+        let impactPos: LogicalPos | null = effect.fallbackPos;
+        if (effect.target.kind === 'enemy') {
+          const targetId = effect.target.enemyId;
+          primary = this.enemies.find((e) => e.id === targetId && e.alive);
+          if (primary) impactPos = { x: primary.x, d: primary.d };
+        } else if (impactPos) {
+          const snapRadius = Math.max(0.22, 0.26 + radiusBonus);
+          primary = this.enemies
+            .filter((e) => e.alive && logicalGroundDistance(impactPos!, { x: e.x, d: e.d }) <= snapRadius)
+            .sort(
+              (a, b) =>
+                logicalGroundDistance(impactPos!, { x: a.x, d: a.d }) -
+                  logicalGroundDistance(impactPos!, { x: b.x, d: b.d }) || a.id - b.id,
+            )[0];
+          if (primary) impactPos = { x: primary.x, d: primary.d };
+        }
+
+        let totalDamage = 0;
+        let guardBroken = false;
+        let stunApplied = false;
+        if (primary && primary.alive) {
+          if (primary.frontGuard) {
+            primary.frontGuard = false;
+            guardBroken = true;
+          }
+          const res = applyDamageToEnemy(primary, Math.max(1, 8 + sp), { ignoreGuard: true });
+          totalDamage += res.dealt;
+          this.totalDamageDealt += res.dealt;
+          if (primary.alive) {
+            primary.stunRemainingTicks = Math.max(primary.stunRemainingTicks, Math.round(1.2 * TICK_RATE));
+            primary.windupProgressTicks = 0;
+            stunApplied = true;
+            if (!primary.moveImmune) {
+              primary.d = Math.min(0.95, primary.d + 0.14);
+              if (primary.d > primary.preferredRangeD + 0.03) {
+                primary.phase = 'approaching';
+              }
+            }
+          }
+          if (res.killed) this.onEnemyKilled(primary);
+        }
+
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'bash',
+          enemyId: primary?.id ?? null,
+          pos: impactPos,
+          damage: totalDamage,
+          splashHits: 0,
+          shieldRestored: 0,
+          guardBroken,
+          stunApplied,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'earthshatter' && effect.fallbackPos) {
+        const radius = Math.max(0.24, 0.44 + radiusBonus + this.stats.fusionRadiusBonus);
+        const dmg = Math.max(1, 24 + sp + this.stats.fusionDamageBonus);
+        let totalDamage = 0;
+        let hitCount = 0;
+        let guardBroken = false;
+        for (const enemy of this.enemies) {
+          if (!enemy.alive) continue;
+          if (logicalGroundDistance(effect.fallbackPos, { x: enemy.x, d: enemy.d }) <= radius) {
+            if (enemy.frontGuard) {
+              enemy.frontGuard = false;
+              guardBroken = true;
+            }
+            const res = applyDamageToEnemy(enemy, dmg, { ignoreGuard: true });
+            totalDamage += res.dealt;
+            this.totalDamageDealt += res.dealt;
+            hitCount += 1;
+            if (enemy.alive) {
+              enemy.stunRemainingTicks = Math.max(enemy.stunRemainingTicks, Math.round(1.8 * TICK_RATE));
+              enemy.windupProgressTicks = 0;
+              if (!enemy.moveImmune) {
+                enemy.d = Math.min(0.96, enemy.d + 0.2);
+                if (enemy.d > enemy.preferredRangeD + 0.03) {
+                  enemy.phase = 'approaching';
+                }
+              }
+            }
+            if (res.killed) this.onEnemyKilled(enemy);
+          }
+        }
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'earthshatter',
+          enemyId: null,
+          pos: effect.fallbackPos,
+          damage: totalDamage,
+          splashHits: hitCount,
+          shieldRestored: 0,
+          guardBroken,
+          stunApplied: hitCount > 0,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'crescendo_wave' && effect.fallbackPos) {
+        const halfWidth = Math.max(0.22, 0.26 + radiusBonus * 0.5);
+        const dmg = Math.max(1, 18 + sp);
+        const targetX = effect.fallbackPos.x;
+        let totalDamage = 0;
+        let hitCount = 0;
+        for (const enemy of this.enemies) {
+          if (!enemy.alive) continue;
+          if (Math.abs(enemy.x - targetX) <= halfWidth && enemy.d >= 0.04 && enemy.d <= 1.05) {
+            const res = applyDamageToEnemy(enemy, dmg, { ignoreGuard: true });
+            totalDamage += res.dealt;
+            this.totalDamageDealt += res.dealt;
+            hitCount += 1;
+            if (enemy.alive) {
+              enemy.stunRemainingTicks = Math.max(enemy.stunRemainingTicks, Math.round(2.2 * TICK_RATE));
+              enemy.windupProgressTicks = 0;
+            }
+            if (res.killed) this.onEnemyKilled(enemy);
+          }
+        }
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'crescendo_wave',
+          enemyId: null,
+          pos: { x: targetX, d: 0.55 },
+          damage: totalDamage,
+          splashHits: hitCount,
+          shieldRestored: 0,
+          stunApplied: hitCount > 0,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'poison_cloud' && effect.fallbackPos) {
+        const radius = Math.max(0.22, 0.34 + radiusBonus);
+        this.field.spawnZone('poison', effect.fallbackPos, radius, Math.round(6.0 * TICK_RATE), 6);
+        for (const enemy of this.enemies) {
+          if (!enemy.alive) continue;
+          if (logicalGroundDistance(effect.fallbackPos, { x: enemy.x, d: enemy.d }) <= radius) {
+            enemy.poisonRemainingTicks = Math.max(enemy.poisonRemainingTicks, 60);
+            enemy.poisonDps = Math.max(enemy.poisonDps, 6);
+          }
+        }
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'poison_cloud',
+          enemyId: null,
+          pos: effect.fallbackPos,
+          damage: 0,
+          splashHits: 0,
+          shieldRestored: 0,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'plague_field' && effect.fallbackPos) {
+        const radius = Math.max(0.32, 0.48 + radiusBonus + this.stats.fusionRadiusBonus);
+        const dmg = Math.max(1, 14 + sp + this.stats.fusionDamageBonus);
+        this.field.spawnZone('poison', effect.fallbackPos, radius, Math.round(7.0 * TICK_RATE), 10);
+        let totalDamage = 0;
+        let hitCount = 0;
+        for (const enemy of this.enemies) {
+          if (!enemy.alive) continue;
+          if (logicalGroundDistance(effect.fallbackPos, { x: enemy.x, d: enemy.d }) <= radius) {
+            const res = applyDamageToEnemy(enemy, dmg, { ignoreGuard: true });
+            totalDamage += res.dealt;
+            this.totalDamageDealt += res.dealt;
+            hitCount += 1;
+            if (enemy.alive) {
+              enemy.poisonRemainingTicks = Math.max(enemy.poisonRemainingTicks, 90);
+              enemy.poisonDps = Math.max(enemy.poisonDps, 10);
+              applySlowToEnemy(enemy, 0.35, 5.0);
+            }
+            if (res.killed) this.onEnemyKilled(enemy);
+          }
+        }
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'plague_field',
+          enemyId: null,
+          pos: effect.fallbackPos,
+          damage: totalDamage,
+          splashHits: hitCount,
+          shieldRestored: 0,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'curse_burn') {
+        let primary: EnemyEntity | undefined;
+        let impactPos: LogicalPos | null = effect.fallbackPos;
+        if (effect.target.kind === 'enemy') {
+          const targetId = effect.target.enemyId;
+          primary = this.enemies.find((e) => e.id === targetId && e.alive);
+          if (primary) impactPos = { x: primary.x, d: primary.d };
+        } else if (impactPos) {
+          const snapRadius = Math.max(0.2, 0.26 + radiusBonus);
+          primary = this.enemies
+            .filter((e) => e.alive && logicalGroundDistance(impactPos!, { x: e.x, d: e.d }) <= snapRadius)
+            .sort(
+              (a, b) =>
+                logicalGroundDistance(impactPos!, { x: a.x, d: a.d }) -
+                  logicalGroundDistance(impactPos!, { x: b.x, d: b.d }) || a.id - b.id,
+            )[0];
+          if (primary) impactPos = { x: primary.x, d: primary.d };
+        }
+
+        let totalDamage = 0;
+        if (primary && primary.alive) {
+          primary.curseRemainingTicks = Math.max(primary.curseRemainingTicks, Math.round(6.0 * TICK_RATE));
+          primary.curseDps = Math.max(primary.curseDps, 7);
+          primary.vulnerableRemainingTicks = Math.max(
+            primary.vulnerableRemainingTicks,
+            Math.round(6.0 * TICK_RATE),
+          );
+          const res = applyDamageToEnemy(primary, Math.max(1, 6 + sp), { ignoreGuard: true });
+          totalDamage += res.dealt;
+          this.totalDamageDealt += res.dealt;
+          if (res.killed) this.onEnemyKilled(primary);
+        }
+
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'curse_burn',
+          enemyId: primary?.id ?? null,
+          pos: impactPos,
+          damage: totalDamage,
+          splashHits: 0,
+          shieldRestored: 0,
+        });
+        continue;
+      }
+
+      if (effect.kind === 'apocalypse') {
+        const dmg = Math.max(1, 48 + sp);
+        let totalDamage = 0;
+        let hitCount = 0;
+        for (const enemy of this.enemies) {
+          if (!enemy.alive) continue;
+          const res = applyDamageToEnemy(enemy, dmg, { ignoreGuard: true });
+          totalDamage += res.dealt;
+          this.totalDamageDealt += res.dealt;
+          hitCount += 1;
+          if (enemy.alive) {
+            enemy.stunRemainingTicks = Math.max(enemy.stunRemainingTicks, Math.round(1.5 * TICK_RATE));
+            enemy.windupProgressTicks = 0;
+          }
+          if (res.killed) this.onEnemyKilled(enemy);
+        }
+        let projectilesCleared = 0;
+        for (let i = this.enemyProjectiles.length - 1; i >= 0; i--) {
+          if (!this.enemyProjectiles[i].reflected) {
+            this.enemyProjectiles.splice(i, 1);
+            projectilesCleared += 1;
+          }
+        }
+        this.tickEvents.push({
+          kind: 'effect_hit',
+          tick: this.currentTick,
+          effectKind: 'apocalypse',
+          enemyId: null,
+          pos: { x: 0, d: 0.55 },
+          damage: totalDamage,
+          splashHits: hitCount,
+          shieldRestored: 0,
+          stunApplied: hitCount > 0,
+          projectilesCleared,
+        });
+        continue;
+      }
+
       if (effect.kind === 'inferno' && effect.fallbackPos) {
         const radius = Math.max(0.24, 0.44 + radiusBonus + this.stats.fusionRadiusBonus);
         const dmg = Math.max(1, 34 + sp + this.stats.fusionDamageBonus);
@@ -1395,17 +1807,75 @@ export class BattleState {
   }
 
   private advanceFieldZones(): void {
-    const { burnPulses } = this.field.stepTick();
+    const { burnPulses, poisonPulses } = this.field.stepTick();
 
     // Apply burn ticks from ignited fire zones
     for (const z of burnPulses) {
       for (const enemy of this.enemies) {
         if (!enemy.alive) continue;
         if (this.field.isInsideZone({ x: enemy.x, d: enemy.d }, z)) {
-          const res = applyDamageToEnemy(enemy, FIRE_BURN_TICK_DAMAGE);
+          const res = applyDamageToEnemy(enemy, FIRE_BURN_TICK_DAMAGE, { ignoreGuard: true });
           this.totalDamageDealt += res.dealt;
           if (res.killed) this.onEnemyKilled(enemy);
         }
+      }
+    }
+
+    // Apply/refresh poison status from active poison clouds
+    for (const z of poisonPulses) {
+      const zoneDps = z.dps ?? 6;
+      for (const enemy of this.enemies) {
+        if (!enemy.alive) continue;
+        if (this.field.isInsideZone({ x: enemy.x, d: enemy.d }, z)) {
+          enemy.poisonRemainingTicks = Math.max(enemy.poisonRemainingTicks, 45);
+          enemy.poisonDps = Math.max(enemy.poisonDps, zoneDps);
+        }
+      }
+    }
+
+    // Resolve enemy Poison & Curse DoT ticks every 0.5s (15 ticks) — bypasses frontGuard
+    for (const enemy of this.enemies) {
+      if (!enemy.alive) continue;
+      if (enemy.poisonRemainingTicks <= 0 && enemy.curseRemainingTicks <= 0) {
+        enemy.dotTickCounter = 0;
+        continue;
+      }
+      enemy.dotTickCounter += 1;
+      if (enemy.dotTickCounter < 15) continue;
+      enemy.dotTickCounter = 0;
+
+      if (enemy.poisonRemainingTicks > 0 && enemy.poisonDps > 0 && enemy.alive) {
+        const dmg = Math.max(1, Math.round(enemy.poisonDps * 0.5));
+        const res = applyDamageToEnemy(enemy, dmg, { ignoreGuard: true });
+        this.totalDamageDealt += res.dealt;
+        if (res.dealt > 0) {
+          this.tickEvents.push({
+            kind: 'dot_tick',
+            tick: this.currentTick,
+            enemyId: enemy.id,
+            pos: { x: enemy.x, d: enemy.d },
+            damage: res.dealt,
+            source: 'poison',
+          });
+        }
+        if (res.killed) this.onEnemyKilled(enemy);
+      }
+
+      if (enemy.curseRemainingTicks > 0 && enemy.curseDps > 0 && enemy.alive) {
+        const dmg = Math.max(1, Math.round(enemy.curseDps * 0.5));
+        const res = applyDamageToEnemy(enemy, dmg, { ignoreGuard: true });
+        this.totalDamageDealt += res.dealt;
+        if (res.dealt > 0) {
+          this.tickEvents.push({
+            kind: 'dot_tick',
+            tick: this.currentTick,
+            enemyId: enemy.id,
+            pos: { x: enemy.x, d: enemy.d },
+            damage: res.dealt,
+            source: 'curse',
+          });
+        }
+        if (res.killed) this.onEnemyKilled(enemy);
       }
     }
 

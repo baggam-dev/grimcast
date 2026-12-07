@@ -9,6 +9,10 @@ const ATTACK_POOL: readonly string[] = [
   'frost',
   'chain_lightning',
   'siphon',
+  'bash',
+  'crescendo_wave',
+  'poison_cloud',
+  'curse_burn',
   'meteor',
 ];
 
@@ -19,6 +23,8 @@ const UTILITY_DEFENSE_POOL: readonly string[] = [
   'oil',
   'tornado',
   'focus',
+  'mana_surge',
+  'arcane_cycle',
 ];
 
 const FUSION_BASE_POOL: readonly string[] = [
@@ -26,6 +32,9 @@ const FUSION_BASE_POOL: readonly string[] = [
   'frost',
   'chain_lightning',
   'shield_charge',
+  'bash',
+  'poison_cloud',
+  'siphon',
 ];
 
 const FULL_DRAFT_POOL: readonly string[] = [
@@ -33,11 +42,17 @@ const FULL_DRAFT_POOL: readonly string[] = [
   'frost',
   'chain_lightning',
   'siphon',
+  'bash',
+  'crescendo_wave',
+  'poison_cloud',
+  'curse_burn',
   'oil',
   'tornado',
   'shield_charge',
   'reflect_barrier',
   'focus',
+  'mana_surge',
+  'arcane_cycle',
   'heal',
   'meteor',
 ];
