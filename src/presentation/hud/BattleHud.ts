@@ -84,14 +84,20 @@ export class BattleHud {
 
   private vignetteEl!: HTMLElement;
   private floatingLayerEl!: HTMLElement;
+  private enemyStatusLayerEl!: HTMLElement;
   private roomTransitionEl!: HTMLElement;
   private fpStaffEl!: HTMLElement;
   private dragGhostEl!: HTMLElement;
   private hudBottomEl!: HTMLElement;
+  private hpGhostEl!: HTMLElement;
   private hpFillEl!: HTMLElement;
   private hpNumEl!: HTMLElement;
+  private shieldGhostEl!: HTMLElement;
   private shieldFillEl!: HTMLElement;
   private shieldNumEl!: HTMLElement;
+  private miniVitalsEl!: HTMLElement;
+  private slowmoChipEl!: HTMLElement;
+  private lastRenderedShield = -1;
   private goldNumEl!: HTMLElement;
   private equipStripEl!: HTMLButtonElement;
   private roomBannerEl!: HTMLElement;
@@ -192,6 +198,7 @@ export class BattleHud {
       <div class="hit-vignette" data-el="vignette"></div>
       <div class="floating-text-layer" data-el="floating-layer" data-testid="floating-layer"></div>
       <div class="room-transition-banner" data-el="room-transition"></div>
+      <div class="enemy-status-layer" data-el="enemy-status-layer"></div>
       <div class="fp-staff-rig" data-el="fp-staff" data-testid="fp-staff">${renderFirstPersonStaffSvg()}</div>
       <div class="drag-card-ghost" data-el="drag-ghost" data-testid="drag-ghost"></div>
 
@@ -199,14 +206,16 @@ export class BattleHud {
         <div class="vitals-stack" data-hud-interactive="true">
           <div class="vital-row">
             <span class="vital-label">HP</span>
-            <div class="vital-bar">
+            <div class="vital-bar hp-bar">
+              <div class="vital-ghost hp" data-el="hp-ghost"></div>
               <div class="vital-fill hp" data-el="hp-fill"></div>
               <span class="vital-num" data-el="hp-num"></span>
             </div>
           </div>
           <div class="vital-row">
             <span class="vital-label">실드</span>
-            <div class="vital-bar">
+            <div class="vital-bar shield-bar">
+              <div class="vital-ghost shield" data-el="shield-ghost"></div>
               <div class="vital-fill shield" data-el="shield-fill"></div>
               <span class="vital-num" data-el="shield-num"></span>
             </div>
@@ -266,6 +275,7 @@ export class BattleHud {
         </div>
 
         <div class="mana-row" data-hud-interactive="true">
+          <div class="mini-vitals" data-el="mini-vitals" data-testid="mini-vitals"></div>
           <div class="mana-strip" data-hud-interactive="true">
             <span class="mana-label" data-el="mana-label"></span>
             <div class="mana-pips" data-el="mana-pips"></div>
@@ -281,6 +291,7 @@ export class BattleHud {
           >
             ⚡ 패링 [Space]
           </button>
+          <span class="slowmo-chip" data-el="slowmo-chip">⏱ 0.35×</span>
           <span class="mana-warn" data-el="mana-warn"></span>
         </div>
 
@@ -730,14 +741,19 @@ export class BattleHud {
 
     this.vignetteEl = this.query('[data-el="vignette"]');
     this.floatingLayerEl = this.query('[data-el="floating-layer"]');
+    this.enemyStatusLayerEl = this.query('[data-el="enemy-status-layer"]');
     this.roomTransitionEl = this.query('[data-el="room-transition"]');
     this.fpStaffEl = this.query('[data-el="fp-staff"]');
     this.dragGhostEl = this.query('[data-el="drag-ghost"]');
     this.hudBottomEl = this.query('[data-el="hud-bottom"]');
+    this.hpGhostEl = this.query('[data-el="hp-ghost"]');
     this.hpFillEl = this.query('[data-el="hp-fill"]');
     this.hpNumEl = this.query('[data-el="hp-num"]');
+    this.shieldGhostEl = this.query('[data-el="shield-ghost"]');
     this.shieldFillEl = this.query('[data-el="shield-fill"]');
     this.shieldNumEl = this.query('[data-el="shield-num"]');
+    this.miniVitalsEl = this.query('[data-el="mini-vitals"]');
+    this.slowmoChipEl = this.query('[data-el="slowmo-chip"]');
     this.goldNumEl = this.query('[data-el="gold-num"]');
     this.equipStripEl = this.query('[data-el="equip-strip"]') as HTMLButtonElement;
     this.roomBannerEl = this.query('[data-el="room-banner"]');
@@ -1331,12 +1347,54 @@ export class BattleHud {
   }
 
   private render(snap: BattleHudSnapshot): void {
-    this.hpFillEl.style.width = `${(snap.hp / snap.maxHp) * 100}%`;
+    const hpPct = (snap.hp / snap.maxHp) * 100;
+    const shieldPct = Math.min(100, (snap.shield / snap.maxShield) * 100);
+    this.hpFillEl.style.width = `${hpPct}%`;
+    this.hpGhostEl.style.width = `${hpPct}%`;
     this.hpNumEl.textContent = `${snap.hp} / ${snap.maxHp}`;
-    this.shieldFillEl.style.width = `${Math.min(100, (snap.shield / snap.maxShield) * 100)}%`;
+    this.shieldFillEl.style.width = `${shieldPct}%`;
+    this.shieldGhostEl.style.width = `${shieldPct}%`;
     this.shieldFillEl.classList.toggle('overshield', snap.shield > snap.maxShield);
     this.shieldNumEl.textContent = `${snap.shield} / ${snap.maxShield}`;
     this.goldNumEl.textContent = `${snap.gold}G`;
+
+    const isLowHp = snap.overlay === 'none' && snap.hp > 0 && snap.hp / snap.maxHp <= 0.35;
+    this.root.classList.toggle('is-low-hp', isLowHp);
+    this.miniVitalsEl.classList.toggle('low-hp', isLowHp);
+    this.miniVitalsEl.innerHTML = `<span class="mv-hp">❤ ${snap.hp}</span><span class="mv-shield">🛡 ${snap.shield}</span>`;
+    this.slowmoChipEl.classList.toggle('visible', snap.isTacticalSlowMo);
+
+    if (this.lastRenderedShield > 0 && snap.shield === 0 && snap.overlay === 'none') {
+      this.spawnFloatingText(
+        '💔 실드 파괴!',
+        window.innerWidth * 0.5,
+        window.innerHeight * 0.44,
+        'heavy',
+      );
+    }
+    this.lastRenderedShield = snap.shield;
+
+    // Render projected enemy status badges (Guard / Stun / Slow / Poison / Curse / Vulnerable)
+    if (snap.overlay === 'none' && snap.enemyStatuses.length > 0) {
+      const clusters: string[] = [];
+      for (const es of snap.enemyStatuses) {
+        const icons: string[] = [];
+        if (es.frontGuard) icons.push('<span class="es-badge" title="정면 방패 반감">🛡</span>');
+        if (es.stunned) icons.push('<span class="es-badge" title="기절">💫</span>');
+        if (es.slowed) icons.push('<span class="es-badge" title="둔화">❄️</span>');
+        if (es.poisoned) icons.push('<span class="es-badge" title="중독">☠️</span>');
+        if (es.cursed) icons.push('<span class="es-badge" title="부식 저주">✦</span>');
+        if (es.vulnerable) icons.push('<span class="es-badge" title="취약 +25%">💥</span>');
+        if (icons.length === 0) continue;
+        const pt = this.projectLogical({ x: es.x, d: es.d });
+        clusters.push(
+          `<div class="enemy-status-cluster" style="left:${Math.round(pt.x)}px;top:${Math.round(pt.y - 34)}px">${icons.join('')}</div>`,
+        );
+      }
+      this.enemyStatusLayerEl.innerHTML = clusters.join('');
+    } else if (this.enemyStatusLayerEl.innerHTML !== '') {
+      this.enemyStatusLayerEl.innerHTML = '';
+    }
 
     const slotIcons = EQUIPMENT_SLOTS.map((slot) => {
       const id = snap.equipped[slot];
@@ -2226,6 +2284,7 @@ export class BattleHud {
       btn.dataset.testid = `card-slot-${slotIdx + 1}`;
       btn.dataset.instanceId = String(card.instanceId);
       btn.dataset.cardId = def.id;
+      btn.title = `${def.nameKo} (비용 ${def.manaCost}) — ${def.shortDescKo}`;
       btn.innerHTML = `
         <span class="card-hotkey">${slotIdx + 1}</span>
         <span class="card-fusion-tag">★합성</span>

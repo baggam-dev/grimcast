@@ -122,24 +122,43 @@ body {
 .vital-bar {
   position: relative;
   flex: 1;
-  height: 12px;
+  height: 15px;
   background: #141929;
-  border: 1px solid #3c465e;
-  border-radius: 3px;
+  border: 1px solid #475569;
+  border-radius: 4px;
   overflow: hidden;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+.vital-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  transition: width 580ms ease-out;
+  pointer-events: none;
+}
+
+.vital-ghost.hp {
+  background: rgba(254, 202, 202, 0.78);
+}
+
+.vital-ghost.shield {
+  background: rgba(186, 230, 253, 0.78);
 }
 
 .vital-fill {
+  position: relative;
   height: 100%;
-  transition: width 120ms ease-out;
+  transition: width 110ms ease-out;
 }
 
 .vital-fill.hp {
-  background: linear-gradient(90deg, #a61e22, var(--hp-red));
+  background: linear-gradient(90deg, #b91c1c, #ef4444);
 }
 
 .vital-fill.shield {
-  background: linear-gradient(90deg, #1d64b8, var(--shield-blue));
+  background: linear-gradient(90deg, #1d64b8, #38bdf8);
 }
 
 .vital-fill.shield.overshield {
@@ -152,10 +171,11 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 9px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 800;
   color: #fff;
   text-shadow: 0 1px 2px #000;
+  font-variant-numeric: tabular-nums;
 }
 
 .top-center-stack {
@@ -2432,6 +2452,123 @@ body {
 .spell-card.fusion-pair-ready .card-fusion-tag {
   display: inline-block;
 }
+
+/* Phase 3: Card description crisp clamping (never overflows narrow 844x390 cards) */
+.spell-card .card-tag {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Phase 3: Low-HP crimson heartbeat danger vignette (prevents sudden deaths) */
+@keyframes lowHpHeartbeat {
+  0%, 100% {
+    box-shadow: inset 0 0 34px rgba(220, 38, 38, 0.24);
+  }
+  50% {
+    box-shadow: inset 0 0 64px rgba(239, 68, 68, 0.56);
+  }
+}
+
+#hud-root.is-low-hp::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  animation: lowHpHeartbeat 1.15s ease-in-out infinite;
+}
+
+#hud-root.is-low-hp .vital-bar.hp-bar {
+  border-color: #f87171;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.65);
+}
+
+/* Phase 3: Bottom-row compact HP/Shield mirror right next to Mana strip */
+.mini-vitals {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(11, 16, 30, 0.92);
+  border: 1px solid #475569;
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mini-vitals .mv-hp {
+  color: #fca5a5;
+}
+
+.mini-vitals .mv-shield {
+  color: #7dd3fc;
+}
+
+.mini-vitals.low-hp {
+  border-color: #ef4444;
+  background: rgba(69, 10, 10, 0.92);
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.55);
+}
+
+.mini-vitals.low-hp .mv-hp {
+  color: #fef08a;
+}
+
+/* Phase 3: Tactical Slow-Mo indicator chip */
+.slowmo-chip {
+  display: none;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(8, 47, 73, 0.92);
+  border: 1px solid #38bdf8;
+  color: #bae6fd;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+}
+
+.slowmo-chip.visible {
+  display: inline-flex;
+}
+
+/* Phase 3: Projected Enemy Status Badges (Guard / Stun / Slow / Poison / Curse / Vulnerable) */
+.enemy-status-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  overflow: hidden;
+}
+
+.enemy-status-cluster {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(9, 12, 24, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.es-badge {
+  display: inline-flex;
+  align-items: center;
+}
+
 
 
 

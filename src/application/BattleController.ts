@@ -146,6 +146,17 @@ export interface BattleHudSnapshot {
     readonly maxHp: number;
     readonly phase: 1 | 2;
   } | null;
+  readonly enemyStatuses: readonly {
+    readonly id: number;
+    readonly x: number;
+    readonly d: number;
+    readonly frontGuard: boolean;
+    readonly stunned: boolean;
+    readonly slowed: boolean;
+    readonly poisoned: boolean;
+    readonly cursed: boolean;
+    readonly vulnerable: boolean;
+  }[];
   readonly catalog: Readonly<Record<string, CardDefinition>>;
   readonly selection: SelectionState;
   readonly isDraggingCard: boolean;
@@ -356,6 +367,19 @@ export class BattleController {
             phase: bossEntity.bossPhase,
           }
         : null,
+      enemyStatuses: this.battle.enemies
+        .filter((e) => e.alive)
+        .map((e) => ({
+          id: e.id,
+          x: e.x,
+          d: e.d,
+          frontGuard: e.frontGuard,
+          stunned: e.stunRemainingTicks > 0,
+          slowed: e.slowRemainingTicks > 0,
+          poisoned: e.poisonRemainingTicks > 0,
+          cursed: e.curseRemainingTicks > 0,
+          vulnerable: e.vulnerableRemainingTicks > 0,
+        })),
       catalog: this.battle.catalog,
       selection: this.selection,
       isDraggingCard: this.isDraggingCard,
