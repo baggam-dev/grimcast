@@ -41,7 +41,6 @@ import {
 } from './ItemPixelIcons.ts';
 import {
   renderGuildInteriorCanvas,
-  renderLiaBustPortraitSvg,
   renderTitleSceneCanvas,
 } from './PixelSceneCanvas.ts';
 import {
@@ -390,8 +389,9 @@ export class BattleHud {
         </div>
       </footer>
 
-      <!-- Main Title Screen Overlay (Animated 320x180 Pixel Art Blood Moon & Demon Castle) -->
+      <!-- Main Title Screen Overlay (32-bit Pixel Art Blood Moon & Demon Castle + Live Embers) -->
       <div class="title-overlay" data-el="title-overlay" data-testid="title-overlay" data-hud-interactive="true">
+        <img class="pixel-scene-bg" src="./assets/art/title_bg.png" alt="" aria-hidden="true" />
         <canvas class="pixel-scene-canvas title-scene-canvas" data-el="title-scene-canvas" aria-hidden="true"></canvas>
         <div class="title-vignette-scrim" aria-hidden="true"></div>
         <div class="title-stage" data-hud-interactive="true">
@@ -481,6 +481,7 @@ export class BattleHud {
 
       <!-- Story Prologue NPC Dialogue Cutscene Overlay -->
       <div class="prologue-overlay" data-el="prologue-overlay" data-testid="prologue-overlay" data-hud-interactive="true">
+        <img class="pixel-scene-bg" src="./assets/art/guild_bg.png" alt="" aria-hidden="true" />
         <canvas class="pixel-scene-canvas prologue-scene-canvas" data-el="prologue-scene-canvas" aria-hidden="true"></canvas>
         <div class="prologue-vignette-scrim" aria-hidden="true"></div>
         <button
@@ -494,7 +495,7 @@ export class BattleHud {
         </button>
         <div class="prologue-location-pill">🏰 왕도 모험가 길드 접수처</div>
         <div class="prologue-lia-stage" aria-hidden="true">
-          ${renderLiaBustPortraitSvg()}
+          <img class="lia-portrait-img" src="./assets/art/lia_portrait.png" alt="접수원 리아" />
         </div>
         <div
           class="prologue-dialogue-box"
