@@ -83,6 +83,8 @@ export type OverlayMode =
   | 'none'
   | 'title'
   | 'prologue'
+  | 'guild_hub'
+  | 'quest_board'
   | 'draft'
   | 'deck'
   | 'guide'
@@ -407,7 +409,12 @@ export class BattleController {
       savedRunPreview,
       userSettings: { ...this.userSettings },
       runStats: { ...this.runStats },
-      activeQuest: QUEST_CATALOG[this.overlay === 'draft' ? this.selectedQuestId : this.run.questId],
+      activeQuest:
+        QUEST_CATALOG[
+          this.overlay === 'guild_hub' || this.overlay === 'quest_board' || this.overlay === 'draft'
+            ? this.selectedQuestId
+            : this.run.questId
+        ],
       starterDraft: this.starterDraft ? this.starterDraft.getState() : null,
       handSlots: this.battle.deck.handSlots,
       drawCount: this.battle.deck.drawPile.length,
@@ -927,7 +934,7 @@ export class BattleController {
       this.emitSnapshot();
       return;
     }
-    this.openStarterDraft();
+    this.openGuildHub();
   }
 
   replayPrologue(): void {
@@ -968,19 +975,59 @@ export class BattleController {
       this.emitSnapshot();
       return;
     }
-    this.openStarterDraft();
+    this.openGuildHub();
   }
 
-  openStarterDraft(): void {
+  openGuildHub(): void {
     this.clock.setPaused(true);
-    this.runSeed = ((Date.now() & 0xffff) ^ Math.floor(Math.random() * 0x7fffff)) + 1;
-    this.starterDraft = new StarterDeckDraft(this.runSeed);
+    if (!this.starterDraft) {
+      this.runSeed = ((Date.now() & 0xffff) ^ Math.floor(Math.random() * 0x7fffff)) + 1;
+      this.starterDraft = new StarterDeckDraft(this.runSeed);
+    }
     this.selection = INITIAL_SELECTION_STATE;
     this.isDraggingCard = false;
     this.returnOverlay = 'none';
-    this.overlay = 'draft';
-    this.statusMessage = '🎲 출발 덱 드래프트 — 전체 리롤(3회) 또는 카드 탭 후 3택1 교체(3회)';
+    this.overlay = 'guild_hub';
+    this.statusMessage = '🏰 왕도 모험가 길드 — 의뢰·덱·장비를 정비하고 출정하세요';
     this.emitSnapshot();
+  }
+
+  openQuestBoard(): void {
+    this.sound.unlock();
+    this.sound.playSelect();
+    this.clock.setPaused(true);
+    this.returnOverlay = 'guild_hub';
+    this.overlay = 'quest_board';
+    this.statusMessage = '📜 모험가 길드 의뢰 게시판 — 수행할 토벌 의뢰를 선택하세요';
+    this.emitSnapshot();
+  }
+
+  openStarterDraft(): void {
+    this.sound.unlock();
+    this.sound.playSelect();
+    this.clock.setPaused(true);
+    if (!this.starterDraft) {
+      this.runSeed = ((Date.now() & 0xffff) ^ Math.floor(Math.random() * 0x7fffff)) + 1;
+      this.starterDraft = new StarterDeckDraft(this.runSeed);
+    }
+    this.selection = INITIAL_SELECTION_STATE;
+    this.isDraggingCard = false;
+    this.returnOverlay = 'guild_hub';
+    this.overlay = 'draft';
+    this.statusMessage = '🃏 출발 마법 덱 구성 — 전체 리롤(3회) 또는 카드 탭 후 3택1 교체(3회)';
+    this.emitSnapshot();
+  }
+
+  launchRunFromGuildHub(): void {
+    this.sound.unlock();
+    this.sound.playSelect();
+    if (!this.starterDraft) {
+      this.runSeed = ((Date.now() & 0xffff) ^ Math.floor(Math.random() * 0x7fffff)) + 1;
+      this.starterDraft = new StarterDeckDraft(this.runSeed);
+    }
+    const deckIds = this.starterDraft.getState().deckDefinitionIds;
+    this.starterDraft = null;
+    this.startNewRun(deckIds, this.runSeed);
   }
 
   rerollStarterDraft(): void {
@@ -1340,6 +1387,10 @@ export class BattleController {
       this.overlay = 'title';
       this.returnOverlay = 'none';
       this.clock.setPaused(true);
+    } else if (this.returnOverlay === 'guild_hub') {
+      this.overlay = 'guild_hub';
+      this.returnOverlay = 'none';
+      this.clock.setPaused(true);
     } else if (this.battle.roomStatus !== 'active') {
       if (
         this.returnOverlay === 'shop' ||
@@ -1553,7 +1604,11 @@ export class BattleController {
   private emitSnapshot(): void {
     const snap = this.getSnapshot();
     const desiredTrack =
-      snap.overlay === 'title' || snap.overlay === 'prologue'
+      snap.overlay === 'title' ||
+      snap.overlay === 'prologue' ||
+      snap.overlay === 'guild_hub' ||
+      snap.overlay === 'quest_board' ||
+      snap.overlay === 'draft'
         ? 'title'
         : snap.isBossRoom
           ? 'boss'

@@ -152,6 +152,14 @@ export class BattleHud {
   private prologueTextEl!: HTMLElement;
   private prologueStepEl!: HTMLElement;
   private prologueNextLabelEl!: HTMLElement;
+  private guildHubOverlayEl!: HTMLElement;
+  private guildHubSceneCanvasEl!: HTMLCanvasElement;
+  private guildHubRankEl!: HTMLElement;
+  private guildHubRecordEl!: HTMLElement;
+  private guildHubStatsEl!: HTMLElement;
+  private guildHubQuestCardEl!: HTMLButtonElement;
+  private guildHubLiaQuoteEl!: HTMLElement;
+  private questBoardOverlayEl!: HTMLElement;
   private draftOverlayEl!: HTMLElement;
   private questBoardEl!: HTMLElement;
   private questNpcQuoteEl!: HTMLElement;
@@ -202,7 +210,7 @@ export class BattleHud {
   private staffRecoilTimeout: number | null = null;
   private activeDragCleanup: (() => void) | null = null;
   private sceneAnimRafId: number | null = null;
-  private activeSceneCanvasMode: 'none' | 'title' | 'prologue' = 'none';
+  private activeSceneCanvasMode: 'none' | 'title' | 'prologue' | 'guild_hub' = 'none';
   private lastSceneRenderMs = 0;
   private prologueTypeTimer: number | null = null;
   private lastPrologueKey = '';
@@ -518,13 +526,174 @@ export class BattleHud {
         </div>
       </div>
 
-      <!-- Guild Quest Board & Starter Deck Draft Modal -->
+      <!-- Adventurer's Guild Home Hub (M2: Central Town/Lobby connecting Quest, Deck, Equipment, Codex, and Launch) -->
+      <div class="guild-hub-overlay" data-el="guild-hub-overlay" data-testid="guild-hub-overlay" data-hud-interactive="true">
+        <img class="pixel-scene-bg" src="./assets/art/guild_bg.png" alt="" aria-hidden="true" />
+        <canvas class="pixel-scene-canvas guild-hub-scene-canvas" data-el="guild-hub-scene-canvas" aria-hidden="true"></canvas>
+        <div class="guild-hub-vignette" aria-hidden="true"></div>
+
+        <header class="guild-hub-topbar" data-hud-interactive="true">
+          <button
+            type="button"
+            class="guild-mini-btn"
+            data-el="guild-title-btn"
+            data-testid="guild-title-btn"
+            data-hud-interactive="true"
+          >
+            ← 타이틀
+          </button>
+          <div class="guild-rank-badge" data-el="guild-hub-rank" data-testid="guild-hub-rank">
+            🏅 F랭크 · 견습 마법사
+          </div>
+          <div class="guild-record-pill" data-el="guild-hub-record">
+            의뢰 완수 0회
+          </div>
+          <button
+            type="button"
+            class="guild-mini-btn"
+            data-el="guild-settings-btn"
+            data-testid="guild-settings-btn"
+            data-hud-interactive="true"
+          >
+            ⚙ 설정
+          </button>
+        </header>
+
+        <main class="guild-hub-stage" data-hud-interactive="true">
+          <div class="guild-hero-col">
+            <img class="guild-mage-sprite" src="./assets/art/mage_avatar.png" alt="견습 마법사" />
+            <div class="guild-hero-stats" data-el="guild-hub-stats" data-testid="guild-hub-stats">
+              HP 100 · 실드 30 · 덱 10장
+            </div>
+          </div>
+
+          <div class="guild-info-col">
+            <button
+              type="button"
+              class="guild-active-quest-card"
+              data-el="guild-hub-quest-card"
+              data-testid="guild-hub-quest-card"
+              data-hud-interactive="true"
+            >
+              <span class="gaq-kicker">수주 중인 의뢰 (탭하여 변경)</span>
+              <strong class="gaq-title">고블린 광산 소탕</strong>
+              <span class="gaq-sub">F랭크 · 보스: 고블린 왕</span>
+            </button>
+
+            <div class="guild-lia-card" data-hud-interactive="true">
+              <img class="guild-lia-mini" src="./assets/art/lia_portrait.png" alt="접수원 리아" />
+              <div class="guild-lia-bubble">
+                <span class="guild-lia-name">접수원 리아</span>
+                <p data-el="guild-hub-lia-quote">준비가 끝나면 언제든 출정 버튼을 눌러 던전으로 향하세요!</p>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        <nav class="guild-hub-dock" data-hud-interactive="true">
+          <button
+            type="button"
+            class="guild-dock-btn"
+            data-el="guild-quest-btn"
+            data-testid="guild-quest-btn"
+            data-hud-interactive="true"
+          >
+            <span class="gd-icon">${PIXEL_ICONS.scroll}</span>
+            <span class="gd-label">의뢰 선택</span>
+          </button>
+          <button
+            type="button"
+            class="guild-dock-btn"
+            data-el="guild-deck-btn"
+            data-testid="guild-deck-btn"
+            data-hud-interactive="true"
+          >
+            <span class="gd-icon">${PIXEL_ICONS.grimoire}</span>
+            <span class="gd-label">덱 구성</span>
+          </button>
+          <button
+            type="button"
+            class="guild-dock-btn"
+            data-el="guild-equip-btn"
+            data-testid="guild-equip-btn"
+            data-hud-interactive="true"
+          >
+            <span class="gd-icon">${PIXEL_ICONS.shield}</span>
+            <span class="gd-label">장비 관리</span>
+          </button>
+          <button
+            type="button"
+            class="guild-dock-btn"
+            data-el="guild-codex-btn"
+            data-testid="guild-codex-btn"
+            data-hud-interactive="true"
+          >
+            <span class="gd-icon">${PIXEL_ICONS.apocalypse}</span>
+            <span class="gd-label">모험가 도감</span>
+          </button>
+          <button
+            type="button"
+            class="guild-launch-btn"
+            data-el="guild-launch-btn"
+            data-testid="guild-launch-btn"
+            data-hud-interactive="true"
+          >
+            <span class="gl-icon">${PIXEL_ICONS.staff}</span>
+            <span class="gl-text">
+              <strong>⚔️ 출정하기</strong>
+              <small>던전 입장</small>
+            </span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Dedicated Guild Quest Board Modal (M2: Separated from Deck Prep) -->
+      <div class="modal-backdrop" data-el="quest-board-overlay" data-testid="quest-board-overlay" data-hud-interactive="true">
+        <div class="modal-card xwide quest-board-modal" data-hud-interactive="true">
+          <div class="draft-header">
+            <div class="draft-title-col">
+              <h3>📜 모험가 길드 의뢰 게시판</h3>
+              <span class="draft-sub">토벌할 던전 의뢰를 선택하세요 · 랭크가 높을수록 강력한 보스가 기다립니다</span>
+            </div>
+          </div>
+
+          <div class="npc-dialogue-bar lia" data-hud-interactive="true">
+            <span class="npc-avatar">${PIXEL_ICONS.npcLia}</span>
+            <span class="npc-speech" data-el="quest-npc-quote"></span>
+          </div>
+
+          <div class="quest-board-grid" data-el="quest-board" data-testid="quest-board" data-hud-interactive="true"></div>
+
+          <div class="modal-actions horizontal draft-footer">
+            <button
+              type="button"
+              class="secondary-btn"
+              data-el="quest-board-back-btn"
+              data-testid="quest-board-back-btn"
+              data-hud-interactive="true"
+            >
+              ← 길드 홈으로
+            </button>
+            <button
+              type="button"
+              class="primary-btn"
+              data-el="quest-board-launch-btn"
+              data-testid="quest-board-launch-btn"
+              data-hud-interactive="true"
+            >
+              ⚔️ 선택한 의뢰로 바로 출정
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dedicated Starter Deck Prep Modal (M2: Separated from Quest Board) -->
       <div class="modal-backdrop" data-el="draft-overlay" data-testid="draft-overlay" data-hud-interactive="true">
         <div class="modal-card xwide draft-modal-card" data-hud-interactive="true">
           <div class="draft-header">
             <div class="draft-title-col">
-              <h3>📜 모험가 길드 의뢰 &amp; 출발 마법 준비</h3>
-              <span class="draft-sub">수행할 의뢰를 고르고 시작 덱(10장)을 조정해 출정하세요</span>
+              <h3>🃏 출발 마법 덱 구성 (10장)</h3>
+              <span class="draft-sub">전체 리롤(3회) 또는 카드 탭 후 3택1 교체(3회)로 시작 덱을 정비하세요</span>
             </div>
             <div class="draft-controls">
               <span class="draft-swap-pill" data-el="draft-swap-count" data-testid="draft-swap-count">교체 3/3</span>
@@ -539,13 +708,6 @@ export class BattleHud {
               </button>
             </div>
           </div>
-
-          <div class="npc-dialogue-bar lia" data-hud-interactive="true">
-            <span class="npc-avatar">${PIXEL_ICONS.npcLia}</span>
-            <span class="npc-speech" data-el="quest-npc-quote"></span>
-          </div>
-
-          <div class="quest-board-strip" data-el="quest-board" data-testid="quest-board" data-hud-interactive="true"></div>
 
           <div class="draft-meta-row" data-hud-interactive="true">
             <div class="asc-bar">
@@ -603,7 +765,7 @@ export class BattleHud {
               data-testid="draft-back-btn"
               data-hud-interactive="true"
             >
-              ← 타이틀로
+              ← 길드 홈으로
             </button>
             <button
               type="button"
@@ -612,7 +774,7 @@ export class BattleHud {
               data-testid="draft-confirm-btn"
               data-hud-interactive="true"
             >
-              ⚔️ 이 덱으로 던전 입장
+              ⚔️ 이 덱으로 출정하기
             </button>
           </div>
         </div>
@@ -836,7 +998,8 @@ export class BattleHud {
           <h3 data-el="result-title">✦ 런 클리어! ✦</h3>
           <div class="result-stats" data-el="result-stats"></div>
           <div class="modal-actions horizontal">
-            <button type="button" class="primary-btn" data-el="result-restart-btn" data-testid="result-restart-btn" data-hud-interactive="true">새 런 시작</button>
+            <button type="button" class="primary-btn" data-el="result-guild-btn" data-testid="result-guild-btn" data-hud-interactive="true">🏰 길드 홈으로</button>
+            <button type="button" class="secondary-btn" data-el="result-restart-btn" data-testid="result-restart-btn" data-hud-interactive="true">바로 재도전</button>
             <button type="button" class="secondary-btn" data-el="result-title-btn" data-testid="result-title-btn" data-hud-interactive="true">🏠 타이틀로</button>
           </div>
         </div>
@@ -896,6 +1059,14 @@ export class BattleHud {
     this.prologueTextEl = this.query('[data-el="prologue-text"]');
     this.prologueStepEl = this.query('[data-el="prologue-step"]');
     this.prologueNextLabelEl = this.query('[data-el="prologue-next-label"]');
+    this.guildHubOverlayEl = this.query('[data-el="guild-hub-overlay"]');
+    this.guildHubSceneCanvasEl = this.query('[data-el="guild-hub-scene-canvas"]') as HTMLCanvasElement;
+    this.guildHubRankEl = this.query('[data-el="guild-hub-rank"]');
+    this.guildHubRecordEl = this.query('[data-el="guild-hub-record"]');
+    this.guildHubStatsEl = this.query('[data-el="guild-hub-stats"]');
+    this.guildHubQuestCardEl = this.query('[data-el="guild-hub-quest-card"]') as HTMLButtonElement;
+    this.guildHubLiaQuoteEl = this.query('[data-el="guild-hub-lia-quote"]');
+    this.questBoardOverlayEl = this.query('[data-el="quest-board-overlay"]');
     this.draftOverlayEl = this.query('[data-el="draft-overlay"]');
     this.questBoardEl = this.query('[data-el="quest-board"]');
     this.questNpcQuoteEl = this.query('[data-el="quest-npc-quote"]');
@@ -1006,11 +1177,57 @@ export class BattleHud {
     });
     this.query('[data-el="draft-back-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
-      this.controller.returnToTitle();
+      this.controller.openGuildHub();
     });
     this.query('[data-el="draft-confirm-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       this.controller.confirmStarterDraft();
+    });
+    this.query('[data-el="guild-title-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.returnToTitle();
+    });
+    this.query('[data-el="guild-settings-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.draftConfig = { ...this.controller.getSnapshot().config };
+      this.syncSettingsButtons();
+      this.controller.openSettingsModal();
+    });
+    this.guildHubQuestCardEl.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openQuestBoard();
+    });
+    this.query('[data-el="guild-quest-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openQuestBoard();
+    });
+    this.query('[data-el="guild-deck-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openStarterDraft();
+    });
+    this.query('[data-el="guild-equip-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openEquipmentModal();
+    });
+    this.query('[data-el="guild-codex-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openCodexModal();
+    });
+    this.query('[data-el="guild-launch-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.launchRunFromGuildHub();
+    });
+    this.query('[data-el="quest-board-back-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openGuildHub();
+    });
+    this.query('[data-el="quest-board-launch-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.launchRunFromGuildHub();
+    });
+    this.query('[data-el="result-guild-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openGuildHub();
     });
     this.query('[data-el="title-prologue-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -1681,7 +1898,11 @@ export class BattleHud {
 
     this.root.classList.toggle(
       'is-title-mode',
-      snap.overlay === 'title' || snap.overlay === 'prologue',
+      snap.overlay === 'title' ||
+        snap.overlay === 'prologue' ||
+        snap.overlay === 'guild_hub' ||
+        snap.overlay === 'quest_board' ||
+        snap.overlay === 'draft',
     );
     this.root.classList.toggle('is-slowmo', snap.isTacticalSlowMo);
     this.root.classList.toggle('high-contrast', snap.userSettings.highContrast);
@@ -1698,7 +1919,11 @@ export class BattleHud {
       this.fpStaffEl.classList.remove('aiming');
     }
 
-    if (snap.overlay === 'title' || snap.overlay === 'prologue') {
+    if (
+      snap.overlay === 'title' ||
+      snap.overlay === 'prologue' ||
+      snap.overlay === 'guild_hub'
+    ) {
       this.lastTransitionNodeId = '';
     } else if (snap.overlay === 'none' && snap.currentNodeId !== this.lastTransitionNodeId) {
       this.lastTransitionNodeId = snap.currentNodeId;
@@ -1713,6 +1938,8 @@ export class BattleHud {
     // Overlays visibility
     this.titleOverlayEl.classList.toggle('visible', snap.overlay === 'title');
     this.prologueOverlayEl.classList.toggle('visible', snap.overlay === 'prologue');
+    this.guildHubOverlayEl.classList.toggle('visible', snap.overlay === 'guild_hub');
+    this.questBoardOverlayEl.classList.toggle('visible', snap.overlay === 'quest_board');
     this.draftOverlayEl.classList.toggle('visible', snap.overlay === 'draft');
     this.deckOverlayEl.classList.toggle('visible', snap.overlay === 'deck');
     this.guideOverlayEl.classList.toggle('visible', snap.overlay === 'guide');
@@ -1728,7 +1955,13 @@ export class BattleHud {
     this.resultOverlayEl.classList.toggle('visible', snap.overlay === 'result');
 
     this.syncPixelSceneAnimation(
-      snap.overlay === 'title' ? 'title' : snap.overlay === 'prologue' ? 'prologue' : 'none',
+      snap.overlay === 'title'
+        ? 'title'
+        : snap.overlay === 'prologue'
+          ? 'prologue'
+          : snap.overlay === 'guild_hub'
+            ? 'guild_hub'
+            : 'none',
     );
 
     if (snap.overlay === 'prologue' && snap.prologueLine) {
@@ -1811,6 +2044,8 @@ export class BattleHud {
     const modalSig = `${snap.overlay}:${snap.activeQuest.id}:${snap.gold}:${snap.hp}:${snap.deckDefinitionIds.length}:${snap.currentNodeId}:${snap.discoveredCombos.join(',')}:${snap.shopRemoveUsed}:${snap.shopHealUsed}:${equipSig}:${draftSig}:${deckSig}`;
     if (modalSig !== this.lastModalSignature) {
       this.lastModalSignature = modalSig;
+      if (snap.overlay === 'guild_hub') this.renderGuildHub(snap);
+      if (snap.overlay === 'quest_board') this.renderQuestBoardModal(snap);
       if (snap.overlay === 'draft') this.renderDraftModal(snap);
       if (snap.overlay === 'deck') this.renderDeckModal(snap);
       if (snap.overlay === 'reward') this.renderRewardModal(snap);
@@ -1821,6 +2056,65 @@ export class BattleHud {
       if (snap.overlay === 'equipment') this.renderEquipmentModal(snap);
       if (snap.overlay === 'result') this.renderResultModal(snap);
     }
+  }
+
+  private renderGuildHub(snap: BattleHudSnapshot): void {
+    const rs = snap.runStats;
+    const guildRank = getGuildRank(rs.victories);
+    this.guildHubRankEl.textContent = `🏅 길드 ${guildRank.rank}랭크 · ${guildRank.titleKo}`;
+    this.guildHubRecordEl.textContent =
+      rs.totalRuns > 0
+        ? `의뢰 완수 ${rs.victories}회 · 최고 ${rs.bestRoomsCleared}방`
+        : '신입 모험가 · 첫 출정 준비';
+
+    const stats = snap.computedStats;
+    const deckCount = snap.starterDraft?.deckDefinitionIds.length ?? snap.deckDefinitionIds.length;
+    const asc = (snap.config.ascensionLevel ?? 0) as AscensionLevel;
+    const ascTag = asc > 0 ? ` · A${asc}` : '';
+    this.guildHubStatsEl.textContent = `HP ${snap.maxHp} · 실드 ${stats.maxShield} · 마나 +${stats.manaRegenPerSec.toFixed(2)}/s · 덱 ${deckCount}장${ascTag}`;
+
+    const q = snap.activeQuest;
+    this.guildHubQuestCardEl.className = `guild-active-quest-card rank-${q.rank}`;
+    this.guildHubQuestCardEl.innerHTML = `
+      <div class="gaq-top">
+        <span class="quest-rank-tag">${q.rank}</span>
+        <span class="gaq-kicker">수주 중인 의뢰 · 탭하여 변경</span>
+      </div>
+      <strong class="gaq-title">${q.titleKo}</strong>
+      <span class="gaq-sub">${q.regionKo} · 보스: ${q.targetBossNameKo}</span>
+    `;
+    this.guildHubLiaQuoteEl.textContent = q.npcQuoteKo;
+  }
+
+  private renderQuestBoardModal(snap: BattleHudSnapshot): void {
+    this.questBoardEl.innerHTML = '';
+    for (const qid of QUEST_ORDER) {
+      const q = QUEST_CATALOG[qid];
+      const isSel = snap.activeQuest.id === qid;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `quest-board-card rank-${q.rank}${isSel ? ' selected' : ''}`;
+      btn.dataset.hudInteractive = 'true';
+      btn.dataset.testid = `quest-${qid}`;
+      btn.innerHTML = `
+        <div class="qbc-head">
+          <span class="quest-rank-tag">${q.rank}</span>
+          <strong>${q.titleKo}</strong>
+          ${isSel ? '<span class="qbc-selected-pill">선택됨</span>' : ''}
+        </div>
+        <p class="qbc-desc">📍 ${q.regionKo} · 클리어 보너스 +${q.rewardGoldBonus}G</p>
+        <div class="qbc-foot">
+          <span>${q.typeLabelKo}</span>
+          <span>👑 ${q.targetBossNameKo}</span>
+        </div>
+      `;
+      btn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        this.controller.selectQuest(qid);
+      });
+      this.questBoardEl.appendChild(btn);
+    }
+    this.questNpcQuoteEl.textContent = snap.activeQuest.npcQuoteKo;
   }
 
   private renderDeckModal(snap: BattleHudSnapshot): void {
@@ -1875,30 +2169,6 @@ export class BattleHud {
   private renderDraftModal(snap: BattleHudSnapshot): void {
     const draft = snap.starterDraft;
     if (!draft) return;
-
-    this.questBoardEl.innerHTML = '';
-    for (const qid of QUEST_ORDER) {
-      const q = QUEST_CATALOG[qid];
-      const isSel = snap.activeQuest.id === qid;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `quest-chip rank-${q.rank}${isSel ? ' selected' : ''}`;
-      btn.dataset.hudInteractive = 'true';
-      btn.dataset.testid = `quest-${qid}`;
-      btn.innerHTML = `
-        <span class="quest-rank-tag">${q.rank}</span>
-        <span class="quest-chip-body">
-          <strong>${q.titleKo}</strong>
-          <small>${q.typeLabelKo} · ${q.targetBossNameKo}</small>
-        </span>
-      `;
-      btn.addEventListener('pointerdown', (e) => {
-        e.stopPropagation();
-        this.controller.selectQuest(qid);
-      });
-      this.questBoardEl.appendChild(btn);
-    }
-    this.questNpcQuoteEl.textContent = snap.activeQuest.npcQuoteKo;
 
     const asc = (snap.config.ascensionLevel ?? 0) as AscensionLevel;
     this.draftAscGroupEl.querySelectorAll<HTMLButtonElement>('[data-asc]').forEach((btn) => {
@@ -2709,7 +2979,7 @@ export class BattleHud {
     });
   }
 
-  private syncPixelSceneAnimation(mode: 'none' | 'title' | 'prologue'): void {
+  private syncPixelSceneAnimation(mode: 'none' | 'title' | 'prologue' | 'guild_hub'): void {
     if (this.activeSceneCanvasMode === mode) return;
     this.activeSceneCanvasMode = mode;
     if (mode === 'none') {
@@ -2724,8 +2994,10 @@ export class BattleHud {
     const nowSec = performance.now() / 1000;
     if (mode === 'title') {
       renderTitleSceneCanvas(this.titleSceneCanvasEl, nowSec);
-    } else {
+    } else if (mode === 'prologue') {
       renderGuildInteriorCanvas(this.prologueSceneCanvasEl, nowSec);
+    } else {
+      renderGuildInteriorCanvas(this.guildHubSceneCanvasEl, nowSec);
     }
     this.lastSceneRenderMs = performance.now();
 
@@ -2743,6 +3015,8 @@ export class BattleHud {
             renderTitleSceneCanvas(this.titleSceneCanvasEl, tSec);
           } else if (this.activeSceneCanvasMode === 'prologue') {
             renderGuildInteriorCanvas(this.prologueSceneCanvasEl, tSec);
+          } else if (this.activeSceneCanvasMode === 'guild_hub') {
+            renderGuildInteriorCanvas(this.guildHubSceneCanvasEl, tSec);
           }
         }
         this.sceneAnimRafId = requestAnimationFrame(tick);

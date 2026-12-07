@@ -101,6 +101,32 @@ async function main() {
     await page.waitForTimeout(100);
     await page.click('[data-testid="prologue-skip-btn"]');
     await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'guild_hub',
+      null,
+      { timeout: 5000 },
+    );
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: resolve(OUT_DIR, '00b-guild-home-hub.png') });
+
+    // Dedicated Quest Board screen
+    await page.click('[data-testid="guild-quest-btn"]');
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'quest_board',
+      null,
+      { timeout: 5000 },
+    );
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: resolve(OUT_DIR, '00c-quest-board.png') });
+    await page.click('[data-testid="quest-board-back-btn"]');
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'guild_hub',
+      null,
+      { timeout: 5000 },
+    );
+
+    // Dedicated Starter Deck Prep screen
+    await page.click('[data-testid="guild-deck-btn"]');
+    await page.waitForFunction(
       () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'draft',
       null,
       { timeout: 5000 },
@@ -108,7 +134,7 @@ async function main() {
     await page.click('[data-testid="draft-reroll-btn"]');
     await page.click('[data-testid="draft-slot-0"]');
     await page.waitForTimeout(150);
-    await page.screenshot({ path: resolve(OUT_DIR, '00b-starter-draft.png') });
+    await page.screenshot({ path: resolve(OUT_DIR, '00d-starter-draft.png') });
     await page.click('[data-testid="draft-choice-0"]');
     await page.click('[data-testid="draft-confirm-btn"]');
     await page.waitForFunction(
