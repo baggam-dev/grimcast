@@ -2950,6 +2950,152 @@ body {
   margin-left: 4px;
 }
 
+/* UI-1: Dark Fantasy Main Title Screen Visual Overhaul */
+.title-backdrop-art {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.92;
+}
+
+.title-backdrop-svg {
+  width: min(560px, 92vw);
+  height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 24px rgba(220, 38, 38, 0.35));
+}
+
+.title-stage {
+  position: relative;
+  z-index: 2;
+}
+
+.title-stats-pill {
+  background: linear-gradient(90deg, rgba(24, 14, 34, 0.92), rgba(45, 22, 26, 0.94), rgba(24, 14, 34, 0.92));
+  border: 1.5px solid #d4a94f;
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.25),
+    0 3px 12px rgba(0, 0, 0, 0.7);
+}
+
+@keyframes goldSweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  45%, 100% {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+.px-menu-bar.start-bar {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #eab308;
+  outline: 2px solid #090c17;
+  background: linear-gradient(180deg, rgba(64, 24, 34, 0.95) 0%, rgba(28, 12, 22, 0.98) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.38),
+    inset 0 -2px 0 rgba(127, 29, 29, 0.7),
+    0 0 20px rgba(234, 179, 8, 0.26),
+    0 6px 16px rgba(0, 0, 0, 0.82);
+}
+
+.px-menu-bar.start-bar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 42%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(254, 240, 138, 0.22), transparent);
+  animation: goldSweep 4.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.px-menu-bar.start-bar .px-icon-slot {
+  border-color: #eab308;
+  background: linear-gradient(180deg, #27131e, #120911);
+}
+
+.px-menu-sub {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #fde68a;
+  opacity: 0.9;
+}
+
+.title-icon-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.px-tile-box {
+  border: 1.5px solid #b48a3c;
+  background: linear-gradient(180deg, rgba(26, 30, 52, 0.94), rgba(11, 14, 28, 0.96));
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.18),
+    0 4px 10px rgba(0, 0, 0, 0.7);
+}
+
+.title-ver-tag {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  z-index: 2;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: rgba(203, 213, 225, 0.65);
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+}
+
+/* UI-2: Cohesive Dark-Fantasy Grimoire & Guild Frame for All Modals */
+.modal-card {
+  border: 2px solid #b88b3d;
+  outline: 2px solid #070912;
+  background:
+    radial-gradient(ellipse at top center, rgba(56, 36, 68, 0.28) 0%, transparent 58%),
+    linear-gradient(180deg, rgba(20, 24, 44, 0.97) 0%, rgba(10, 13, 25, 0.985) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(254, 240, 138, 0.14),
+    inset 0 1px 0 rgba(254, 240, 138, 0.24),
+    0 18px 42px rgba(0, 0, 0, 0.85);
+}
+
+.modal-card > h3 {
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(212, 169, 79, 0.32);
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+}
+
+.primary-btn {
+  border: 1.5px solid #eab308;
+  background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.35),
+    0 3px 10px rgba(0, 0, 0, 0.6);
+}
+
+.primary-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #d97706 0%, #92400e 100%);
+  border-color: #fef08a;
+}
+
+.secondary-btn {
+  border: 1px solid #475569;
+  background: linear-gradient(180deg, rgba(30, 41, 68, 0.92), rgba(15, 23, 42, 0.96));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+
+
 
 
 

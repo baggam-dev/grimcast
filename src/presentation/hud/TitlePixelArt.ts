@@ -501,3 +501,48 @@ export function renderFirstPersonStaffSvg(): string {
     <rect x="14" y="30" width="3" height="2" fill="#4c1d95"/>
   </svg>`;
 }
+
+/**
+ * Pixel-art Crimson Blood Moon & Demon Lord Castle silhouette backdrop
+ * rendered behind the Title Screen logo (blended over the live 3D dungeon portal).
+ */
+export function renderTitleBackdropSvg(): string {
+  return `<svg class="title-backdrop-svg" viewBox="0 0 160 90" shape-rendering="crispEdges" aria-hidden="true">
+    <!-- Subtle twilight horizon glow -->
+    <rect x="26" y="4" width="108" height="58" fill="#1e0b1e" fill-opacity="0.34"/>
+    <!-- Crimson Blood Moon -->
+    <rect x="69" y="8" width="22" height="22" fill="#7f1d1d" fill-opacity="0.72"/>
+    <rect x="71" y="6" width="18" height="26" fill="#991b1b" fill-opacity="0.78"/>
+    <rect x="72" y="9" width="16" height="20" fill="#dc2626" fill-opacity="0.82"/>
+    <rect x="74" y="11" width="12" height="14" fill="#ef4444" fill-opacity="0.86"/>
+    <rect x="76" y="13" width="6" height="6" fill="#fca5a5" fill-opacity="0.55"/>
+    <!-- Distant twinkling pixel stars -->
+    <rect x="38" y="12" width="1" height="1" fill="#fde68a"/>
+    <rect x="52" y="18" width="1" height="1" fill="#bae6fd"/>
+    <rect x="108" y="14" width="1" height="1" fill="#fde68a"/>
+    <rect x="122" y="20" width="1" height="1" fill="#fca5a5"/>
+    <rect x="44" y="26" width="1" height="1" fill="#e2e8f0"/>
+    <rect x="116" y="10" width="1" height="1" fill="#e2e8f0"/>
+    <!-- Jagged Demon Castle silhouette & spires -->
+    <rect x="78" y="22" width="4" height="36" fill="#0b0816"/>
+    <rect x="79" y="18" width="2" height="6" fill="#0b0816"/>
+    <rect x="68" y="29" width="6" height="29" fill="#0b0816"/>
+    <rect x="70" y="25" width="2" height="5" fill="#0b0816"/>
+    <rect x="86" y="29" width="6" height="29" fill="#0b0816"/>
+    <rect x="88" y="25" width="2" height="5" fill="#0b0816"/>
+    <rect x="58" y="38" width="8" height="20" fill="#0d0a1a"/>
+    <rect x="94" y="38" width="8" height="20" fill="#0d0a1a"/>
+    <rect x="50" y="45" width="60" height="15" fill="#090714"/>
+    <!-- Castle glowing crimson windows -->
+    <rect x="79" y="31" width="2" height="3" fill="#f59e0b"/>
+    <rect x="70" y="36" width="2" height="3" fill="#ef4444"/>
+    <rect x="88" y="36" width="2" height="3" fill="#ef4444"/>
+    <rect x="78" y="44" width="4" height="6" fill="#f97316"/>
+    <rect x="79" y="45" width="2" height="4" fill="#fef08a"/>
+    <!-- Mountain ridge flanking castle -->
+    <rect x="34" y="54" width="92" height="8" fill="#090714" fill-opacity="0.88"/>
+    <rect x="42" y="50" width="16" height="6" fill="#0b0816" fill-opacity="0.85"/>
+    <rect x="102" y="50" width="16" height="6" fill="#0b0816" fill-opacity="0.85"/>
+  </svg>`;
+}
+

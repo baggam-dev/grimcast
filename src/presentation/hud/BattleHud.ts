@@ -42,6 +42,7 @@ import {
 import {
   PIXEL_ICONS,
   renderFirstPersonStaffSvg,
+  renderTitleBackdropSvg,
   renderTitleLogoSvg,
 } from './TitlePixelArt.ts';
 
@@ -370,8 +371,9 @@ export class BattleHud {
         </div>
       </footer>
 
-      <!-- Main Title Screen Overlay (Concept B — Floating Pixel RPG Menu over 3D Rune Portal) -->
+      <!-- Main Title Screen Overlay (Dark Fantasy Guild & Demon Castle over 3D Rune Portal) -->
       <div class="title-overlay" data-el="title-overlay" data-testid="title-overlay" data-hud-interactive="true">
+        <div class="title-backdrop-art" aria-hidden="true">${renderTitleBackdropSvg()}</div>
         <div class="title-stage" data-hud-interactive="true">
           <div class="title-hero">
             ${renderTitleLogoSvg()}
@@ -406,10 +408,21 @@ export class BattleHud {
               <span class="px-icon-slot">${PIXEL_ICONS.staff}</span>
               <span class="px-menu-text">
                 <strong data-el="title-start-label">길드 의뢰 · 던전 입장</strong>
+                <span class="px-menu-sub">4종 의뢰 · 마왕 토벌 최종전</span>
               </span>
             </button>
 
             <div class="title-icon-row">
+              <button
+                type="button"
+                class="px-icon-tile"
+                data-el="title-codex-btn"
+                data-testid="title-codex-btn"
+                data-hud-interactive="true"
+              >
+                <span class="px-tile-box">${PIXEL_ICONS.apocalypse}</span>
+                <span class="px-tile-label">모험가 도감</span>
+              </button>
               <button
                 type="button"
                 class="px-icon-tile"
@@ -433,6 +446,7 @@ export class BattleHud {
             </div>
           </div>
         </div>
+        <span class="title-ver-tag">GRIMCAST v2.0 · ADVENTURER'S GUILD</span>
       </div>
 
       <!-- Guild Quest Board & Starter Deck Draft Modal -->
@@ -920,6 +934,10 @@ export class BattleHud {
     this.query('[data-el="draft-confirm-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       this.controller.confirmStarterDraft();
+    });
+    this.query('[data-el="title-codex-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.openCodexModal();
     });
     this.query('[data-el="title-guide-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
