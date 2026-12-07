@@ -42,7 +42,8 @@ tests/
 ## 3. 렌더링 & UI/UX 표준
 
 - **이중 해상도 파이프라인:**
-  - **전장 캔버스 (`Three.js`):** 기준 내부 높이 `360px`, `pixelRatio = 1`, CSS `image-rendering: pixelated`. 모든 도트 텍스처는 `NearestFilter`, `generateMipmaps = false`, 색상 텍스처는 `THREE.SRGBColorSpace` 강제.
+  - **전장 캔버스 (`Three.js`):** 기준 내부 높이 `360px`, `pixelRatio = 1`, CSS `image-rendering: pixelated`. 모든 도트 텍스처는 `NearestFilter`, `generateMipmaps = false`, 색상/발광 텍스처는 `THREE.SRGBColorSpace`, 탄젠트 노멀맵은 `THREE.NoColorSpace` 강제.
+  - **실시간 조명 픽셀 아트 (`PixelTextures` + `DungeonScene`):** 신규 던전 구조물·프롭·적 스프라이트는 알베도 단독으로 두지 않고 절차적 픽셀 `normalMap`(`createStone*NormalTexture`, `createSpriteNormalFromAlbedo` 등)과 자체 발광 `emissiveMap`(`createEmissiveFromAlbedo`)을 함께 연결한다. 적 스프라이트의 발광 레이어는 피격 플래시(`spriteMat.emissive`)를 가리지 않도록 `spriteMesh`의 자식 레이어로 분리한다.
   - **HUD 오버레이 (`HTML/CSS`):** 네이티브 Retina 해상도로 선명한 한글 렌더링. iOS 가로화면 `100dvh` + `env(safe-area-inset-*)` + `touch-action: none` 적용.
 - **입력 격리:**
   - PC 마우스와 모바일 단일 터치를 동일한 `PointerEvent`로 처리한다.
