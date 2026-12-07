@@ -3094,6 +3094,248 @@ body {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
+/* =====================================================================
+   UI Overhaul M1: Full-Bleed Animated Pixel Scene Canvas + Story Prologue
+   ===================================================================== */
+.pixel-scene-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.title-vignette-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(9, 7, 20, 0.14) 0%, rgba(7, 5, 16, 0.56) 72%, rgba(5, 4, 12, 0.84) 100%),
+    linear-gradient(180deg, rgba(8, 6, 18, 0.34) 0%, transparent 28%, rgba(8, 6, 18, 0.55) 100%);
+}
+
+.prologue-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 56;
+  display: none;
+  overflow: hidden;
+  background: #0a0712;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.prologue-overlay.visible {
+  display: block;
+}
+
+.prologue-vignette-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 40%, transparent 32%, rgba(8, 5, 12, 0.58) 100%),
+    linear-gradient(180deg, rgba(10, 6, 14, 0.48) 0%, transparent 24%, rgba(8, 5, 14, 0.72) 100%);
+}
+
+.prologue-location-pill {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  z-index: 4;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1.5px solid #c89b44;
+  background: rgba(15, 11, 24, 0.86);
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+}
+
+.prologue-skip-btn {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 5;
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1.5px solid #c89b44;
+  outline: 2px solid #090c17;
+  background: linear-gradient(180deg, rgba(30, 24, 46, 0.92), rgba(14, 11, 24, 0.95));
+  color: #fef08a;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.75);
+}
+
+.prologue-skip-btn:hover {
+  border-color: #fef08a;
+  background: linear-gradient(180deg, rgba(58, 38, 66, 0.96), rgba(24, 16, 36, 0.98));
+}
+
+.prologue-lia-stage {
+  position: absolute;
+  right: max(22px, calc(env(safe-area-inset-right) + 18px));
+  bottom: 94px;
+  z-index: 2;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: liaIdleFloat 3.4s ease-in-out infinite;
+}
+
+@keyframes liaIdleFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+.lia-bust-svg {
+  width: clamp(128px, 21vw, 200px);
+  height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 12px rgba(251, 191, 36, 0.22));
+}
+
+.prologue-dialogue-box {
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 4;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px 16px 10px;
+  border-radius: 10px;
+  border: 2px solid #d4a94f;
+  outline: 2px solid #070912;
+  background:
+    radial-gradient(ellipse at top left, rgba(88, 52, 98, 0.26) 0%, transparent 55%),
+    linear-gradient(180deg, rgba(16, 20, 38, 0.94) 0%, rgba(9, 12, 24, 0.97) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(254, 240, 138, 0.16),
+    inset 0 1px 0 rgba(254, 240, 138, 0.32),
+    0 12px 32px rgba(0, 0, 0, 0.88);
+  cursor: pointer;
+}
+
+.prologue-nameplate-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.prologue-nameplate {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 5px;
+  border: 1.5px solid #eab308;
+  background: linear-gradient(180deg, #92400e 0%, #5c280a 100%);
+  color: #fef9c3;
+  font-size: 12px;
+  font-weight: 900;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.prologue-role-tag {
+  font-size: 10px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.prologue-step-pill {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 800;
+  color: #fbbf24;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(212, 169, 79, 0.4);
+}
+
+.prologue-text {
+  margin: 0;
+  min-height: 40px;
+  font-size: 13px;
+  line-height: 1.52;
+  font-weight: 600;
+  color: #f8fafc;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.prologue-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.prologue-tap-hint {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.prologue-next-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid #facc15;
+  background: linear-gradient(180deg, rgba(161, 98, 7, 0.9), rgba(113, 63, 18, 0.95));
+  color: #fef9c3;
+  font-size: 10.5px;
+  font-weight: 900;
+  animation: prologuePulse 1.4s ease-in-out infinite;
+}
+
+@keyframes prologuePulse {
+  0%, 100% {
+    box-shadow: 0 0 6px rgba(250, 204, 21, 0.35);
+    transform: translateX(0);
+  }
+  50% {
+    box-shadow: 0 0 14px rgba(250, 204, 21, 0.72);
+    transform: translateX(2px);
+  }
+}
+
+@media (max-height: 430px) {
+  .prologue-lia-stage {
+    bottom: 86px;
+    right: max(18px, calc(env(safe-area-inset-right) + 12px));
+  }
+  .lia-bust-svg {
+    width: 134px;
+  }
+  .prologue-dialogue-box {
+    padding: 9px 14px 8px;
+  }
+  .prologue-text {
+    min-height: 36px;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+}
+
 
 
 

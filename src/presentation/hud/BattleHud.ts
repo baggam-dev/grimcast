@@ -40,9 +40,13 @@ import {
   renderApprenticeSilhouetteSvg,
 } from './ItemPixelIcons.ts';
 import {
+  renderGuildInteriorCanvas,
+  renderLiaBustPortraitSvg,
+  renderTitleSceneCanvas,
+} from './PixelSceneCanvas.ts';
+import {
   PIXEL_ICONS,
   renderFirstPersonStaffSvg,
-  renderTitleBackdropSvg,
   renderTitleLogoSvg,
 } from './TitlePixelArt.ts';
 
@@ -137,10 +141,18 @@ export class BattleHud {
   private basicBoltBtnEl!: HTMLButtonElement;
 
   private titleOverlayEl!: HTMLElement;
+  private titleSceneCanvasEl!: HTMLCanvasElement;
   private titleStatsEl!: HTMLElement;
   private titleSaveBoxEl!: HTMLElement;
   private titleContinueBtnEl!: HTMLButtonElement;
   private titleStartBtnEl!: HTMLButtonElement;
+  private prologueOverlayEl!: HTMLElement;
+  private prologueSceneCanvasEl!: HTMLCanvasElement;
+  private prologueSpeakerEl!: HTMLElement;
+  private prologueRoleEl!: HTMLElement;
+  private prologueTextEl!: HTMLElement;
+  private prologueStepEl!: HTMLElement;
+  private prologueNextLabelEl!: HTMLElement;
   private draftOverlayEl!: HTMLElement;
   private questBoardEl!: HTMLElement;
   private questNpcQuoteEl!: HTMLElement;
@@ -190,6 +202,13 @@ export class BattleHud {
   private roomTransitionTimeout: number | null = null;
   private staffRecoilTimeout: number | null = null;
   private activeDragCleanup: (() => void) | null = null;
+  private sceneAnimRafId: number | null = null;
+  private activeSceneCanvasMode: 'none' | 'title' | 'prologue' = 'none';
+  private lastSceneRenderMs = 0;
+  private prologueTypeTimer: number | null = null;
+  private lastPrologueKey = '';
+  private prologueFullText = '';
+  private prologueTypingDone = true;
 
   constructor(
     root: HTMLElement,
@@ -371,9 +390,10 @@ export class BattleHud {
         </div>
       </footer>
 
-      <!-- Main Title Screen Overlay (Dark Fantasy Guild & Demon Castle over 3D Rune Portal) -->
+      <!-- Main Title Screen Overlay (Animated 320x180 Pixel Art Blood Moon & Demon Castle) -->
       <div class="title-overlay" data-el="title-overlay" data-testid="title-overlay" data-hud-interactive="true">
-        <div class="title-backdrop-art" aria-hidden="true">${renderTitleBackdropSvg()}</div>
+        <canvas class="pixel-scene-canvas title-scene-canvas" data-el="title-scene-canvas" aria-hidden="true"></canvas>
+        <div class="title-vignette-scrim" aria-hidden="true"></div>
         <div class="title-stage" data-hud-interactive="true">
           <div class="title-hero">
             ${renderTitleLogoSvg()}
@@ -407,12 +427,22 @@ export class BattleHud {
             >
               <span class="px-icon-slot">${PIXEL_ICONS.staff}</span>
               <span class="px-menu-text">
-                <strong data-el="title-start-label">길드 의뢰 · 던전 입장</strong>
-                <span class="px-menu-sub">4종 의뢰 · 마왕 토벌 최종전</span>
+                <strong data-el="title-start-label">길드 입장 · 모험 시작</strong>
+                <span class="px-menu-sub">접수원 리아의 안내 · 4종 의뢰 &amp; 마왕 토벌</span>
               </span>
             </button>
 
             <div class="title-icon-row">
+              <button
+                type="button"
+                class="px-icon-tile"
+                data-el="title-prologue-btn"
+                data-testid="title-prologue-btn"
+                data-hud-interactive="true"
+              >
+                <span class="px-tile-box">${PIXEL_ICONS.scroll}</span>
+                <span class="px-tile-label">프롤로그</span>
+              </button>
               <button
                 type="button"
                 class="px-icon-tile"
@@ -446,7 +476,45 @@ export class BattleHud {
             </div>
           </div>
         </div>
-        <span class="title-ver-tag">GRIMCAST v2.0 · ADVENTURER'S GUILD</span>
+        <span class="title-ver-tag">GRIMCAST v2.1 · ADVENTURER'S GUILD</span>
+      </div>
+
+      <!-- Story Prologue NPC Dialogue Cutscene Overlay -->
+      <div class="prologue-overlay" data-el="prologue-overlay" data-testid="prologue-overlay" data-hud-interactive="true">
+        <canvas class="pixel-scene-canvas prologue-scene-canvas" data-el="prologue-scene-canvas" aria-hidden="true"></canvas>
+        <div class="prologue-vignette-scrim" aria-hidden="true"></div>
+        <button
+          type="button"
+          class="prologue-skip-btn"
+          data-el="prologue-skip-btn"
+          data-testid="prologue-skip-btn"
+          data-hud-interactive="true"
+        >
+          SKIP ▶
+        </button>
+        <div class="prologue-location-pill">🏰 왕도 모험가 길드 접수처</div>
+        <div class="prologue-lia-stage" aria-hidden="true">
+          ${renderLiaBustPortraitSvg()}
+        </div>
+        <div
+          class="prologue-dialogue-box"
+          data-el="prologue-box"
+          data-testid="prologue-next-btn"
+          data-hud-interactive="true"
+          role="button"
+          tabindex="0"
+        >
+          <div class="prologue-nameplate-row">
+            <span class="prologue-nameplate" data-el="prologue-speaker">접수원 리아</span>
+            <span class="prologue-role-tag" data-el="prologue-role">모험가 길드 안내원</span>
+            <span class="prologue-step-pill" data-el="prologue-step">1 / 5</span>
+          </div>
+          <p class="prologue-text" data-el="prologue-text"></p>
+          <div class="prologue-footer-row">
+            <span class="prologue-tap-hint">화면을 탭하여 계속</span>
+            <span class="prologue-next-chip" data-el="prologue-next-label">다음 ▶</span>
+          </div>
+        </div>
       </div>
 
       <!-- Guild Quest Board & Starter Deck Draft Modal -->
@@ -815,10 +883,18 @@ export class BattleHud {
     this.basicBoltBtnEl = this.query('[data-el="basic-bolt-btn"]') as HTMLButtonElement;
 
     this.titleOverlayEl = this.query('[data-el="title-overlay"]');
+    this.titleSceneCanvasEl = this.query('[data-el="title-scene-canvas"]') as HTMLCanvasElement;
     this.titleStatsEl = this.query('[data-el="title-stats"]');
     this.titleSaveBoxEl = this.query('[data-el="title-save-box"]');
     this.titleContinueBtnEl = this.query('[data-el="title-continue-btn"]') as HTMLButtonElement;
     this.titleStartBtnEl = this.query('[data-el="title-start-btn"]') as HTMLButtonElement;
+    this.prologueOverlayEl = this.query('[data-el="prologue-overlay"]');
+    this.prologueSceneCanvasEl = this.query('[data-el="prologue-scene-canvas"]') as HTMLCanvasElement;
+    this.prologueSpeakerEl = this.query('[data-el="prologue-speaker"]');
+    this.prologueRoleEl = this.query('[data-el="prologue-role"]');
+    this.prologueTextEl = this.query('[data-el="prologue-text"]');
+    this.prologueStepEl = this.query('[data-el="prologue-step"]');
+    this.prologueNextLabelEl = this.query('[data-el="prologue-next-label"]');
     this.draftOverlayEl = this.query('[data-el="draft-overlay"]');
     this.questBoardEl = this.query('[data-el="quest-board"]');
     this.questNpcQuoteEl = this.query('[data-el="quest-npc-quote"]');
@@ -934,6 +1010,29 @@ export class BattleHud {
     this.query('[data-el="draft-confirm-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       this.controller.confirmStarterDraft();
+    });
+    this.query('[data-el="title-prologue-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.replayPrologue();
+    });
+    this.query('[data-el="prologue-skip-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.stopPrologueTyping();
+      this.controller.skipPrologue();
+    });
+    const onPrologueAdvance = (e: Event) => {
+      e.stopPropagation();
+      if (!this.prologueTypingDone) {
+        this.finishPrologueTypingNow();
+        return;
+      }
+      this.controller.advancePrologue();
+    };
+    this.query('[data-el="prologue-box"]').addEventListener('pointerdown', onPrologueAdvance);
+    this.prologueOverlayEl.addEventListener('pointerdown', (e) => {
+      if (e.target === this.prologueOverlayEl) {
+        onPrologueAdvance(e);
+      }
     });
     this.query('[data-el="title-codex-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -1579,7 +1678,10 @@ export class BattleHud {
         : `내 바로 앞 파란 영역에 드롭/클릭해 [${snap.selection.definition.nameKo}] 시전`;
     }
 
-    this.root.classList.toggle('is-title-mode', snap.overlay === 'title');
+    this.root.classList.toggle(
+      'is-title-mode',
+      snap.overlay === 'title' || snap.overlay === 'prologue',
+    );
     this.root.classList.toggle('is-slowmo', snap.isTacticalSlowMo);
     this.root.classList.toggle('high-contrast', snap.userSettings.highContrast);
     this.promptEl.classList.toggle(
@@ -1595,7 +1697,7 @@ export class BattleHud {
       this.fpStaffEl.classList.remove('aiming');
     }
 
-    if (snap.overlay === 'title') {
+    if (snap.overlay === 'title' || snap.overlay === 'prologue') {
       this.lastTransitionNodeId = '';
     } else if (snap.overlay === 'none' && snap.currentNodeId !== this.lastTransitionNodeId) {
       this.lastTransitionNodeId = snap.currentNodeId;
@@ -1609,6 +1711,7 @@ export class BattleHud {
 
     // Overlays visibility
     this.titleOverlayEl.classList.toggle('visible', snap.overlay === 'title');
+    this.prologueOverlayEl.classList.toggle('visible', snap.overlay === 'prologue');
     this.draftOverlayEl.classList.toggle('visible', snap.overlay === 'draft');
     this.deckOverlayEl.classList.toggle('visible', snap.overlay === 'deck');
     this.guideOverlayEl.classList.toggle('visible', snap.overlay === 'guide');
@@ -1622,6 +1725,27 @@ export class BattleHud {
     this.codexOverlayEl.classList.toggle('visible', snap.overlay === 'codex');
     this.equipOverlayEl.classList.toggle('visible', snap.overlay === 'equipment');
     this.resultOverlayEl.classList.toggle('visible', snap.overlay === 'result');
+
+    this.syncPixelSceneAnimation(
+      snap.overlay === 'title' ? 'title' : snap.overlay === 'prologue' ? 'prologue' : 'none',
+    );
+
+    if (snap.overlay === 'prologue' && snap.prologueLine) {
+      const line = snap.prologueLine;
+      const key = `${line.stepIndex}:${line.textKo}`;
+      if (key !== this.lastPrologueKey) {
+        this.lastPrologueKey = key;
+        this.prologueSpeakerEl.textContent = line.speakerKo;
+        this.prologueRoleEl.textContent = line.roleKo;
+        this.prologueStepEl.textContent = `${line.stepIndex + 1} / ${line.totalSteps}`;
+        this.prologueNextLabelEl.textContent =
+          line.stepIndex + 1 >= line.totalSteps ? '길드 입장 ▶' : '다음 ▶';
+        this.startPrologueTyping(line.textKo);
+      }
+    } else if (this.lastPrologueKey !== '') {
+      this.lastPrologueKey = '';
+      this.stopPrologueTyping();
+    }
 
     if (snap.overlay === 'title') {
       const rs = snap.runStats;
@@ -1637,7 +1761,7 @@ export class BattleHud {
       this.titleSaveBoxEl.classList.toggle('visible', p !== null);
       const startLabel = this.titleStartBtnEl.querySelector<HTMLElement>('[data-el="title-start-label"]');
       if (startLabel) {
-        startLabel.textContent = p !== null ? '새 런 시작' : '던전 입장';
+        startLabel.textContent = p !== null ? '새 모험 시작' : '길드 입장 · 모험 시작';
       }
       if (p) {
         const boundaryLabel =
@@ -2584,7 +2708,80 @@ export class BattleHud {
     });
   }
 
+  private syncPixelSceneAnimation(mode: 'none' | 'title' | 'prologue'): void {
+    if (this.activeSceneCanvasMode === mode) return;
+    this.activeSceneCanvasMode = mode;
+    if (mode === 'none') {
+      if (this.sceneAnimRafId !== null) {
+        cancelAnimationFrame(this.sceneAnimRafId);
+        this.sceneAnimRafId = null;
+      }
+      return;
+    }
+
+    // Immediate first frame draw so screenshots & first paint are instant
+    const nowSec = performance.now() / 1000;
+    if (mode === 'title') {
+      renderTitleSceneCanvas(this.titleSceneCanvasEl, nowSec);
+    } else {
+      renderGuildInteriorCanvas(this.prologueSceneCanvasEl, nowSec);
+    }
+    this.lastSceneRenderMs = performance.now();
+
+    if (this.sceneAnimRafId === null) {
+      const tick = (nowMs: number) => {
+        if (this.activeSceneCanvasMode === 'none') {
+          this.sceneAnimRafId = null;
+          return;
+        }
+        // Throttle pixel-art scene redraws to ~20fps for authentic retro feel & low CPU
+        if (nowMs - this.lastSceneRenderMs >= 48) {
+          this.lastSceneRenderMs = nowMs;
+          const tSec = nowMs / 1000;
+          if (this.activeSceneCanvasMode === 'title') {
+            renderTitleSceneCanvas(this.titleSceneCanvasEl, tSec);
+          } else if (this.activeSceneCanvasMode === 'prologue') {
+            renderGuildInteriorCanvas(this.prologueSceneCanvasEl, tSec);
+          }
+        }
+        this.sceneAnimRafId = requestAnimationFrame(tick);
+      };
+      this.sceneAnimRafId = requestAnimationFrame(tick);
+    }
+  }
+
+  private startPrologueTyping(fullText: string): void {
+    this.stopPrologueTyping();
+    this.prologueFullText = fullText;
+    this.prologueTypingDone = false;
+    let charIdx = 0;
+    this.prologueTextEl.textContent = '';
+    this.prologueTypeTimer = window.setInterval(() => {
+      charIdx += 2;
+      if (charIdx >= this.prologueFullText.length) {
+        this.finishPrologueTypingNow();
+      } else {
+        this.prologueTextEl.textContent = this.prologueFullText.slice(0, charIdx);
+      }
+    }, 22);
+  }
+
+  private finishPrologueTypingNow(): void {
+    this.stopPrologueTyping();
+    this.prologueTypingDone = true;
+    this.prologueTextEl.textContent = this.prologueFullText;
+  }
+
+  private stopPrologueTyping(): void {
+    if (this.prologueTypeTimer !== null) {
+      window.clearInterval(this.prologueTypeTimer);
+      this.prologueTypeTimer = null;
+    }
+  }
+
   dispose(): void {
+    this.stopPrologueTyping();
+    this.syncPixelSceneAnimation('none');
     this.activeDragCleanup?.();
     this.unsubSnap?.();
     this.unsubEvents?.();

@@ -82,6 +82,7 @@ import { TelemetryLogger } from '../infrastructure/TelemetryLogger.ts';
 export type OverlayMode =
   | 'none'
   | 'title'
+  | 'prologue'
   | 'draft'
   | 'deck'
   | 'guide'
@@ -97,6 +98,44 @@ export type OverlayMode =
   | 'result';
 
 export type DeckViewTab = 'draw' | 'discard' | 'all';
+
+export interface PrologueLineSnapshot {
+  readonly speakerKo: string;
+  readonly roleKo: string;
+  readonly textKo: string;
+  readonly stepIndex: number;
+  readonly totalSteps: number;
+}
+
+const PROLOGUE_SEEN_KEY = 'grimcast_prologue_seen_v1';
+
+const PROLOGUE_LINES: readonly { readonly speakerKo: string; readonly roleKo: string; readonly textKo: string }[] = [
+  {
+    speakerKo: '접수원 리아',
+    roleKo: '모험가 길드 안내원',
+    textKo: '어서 오세요! 모험가 길드에 처음 등록하러 오신 신입 마법사님이시군요.',
+  },
+  {
+    speakerKo: '접수원 리아',
+    roleKo: '모험가 길드 안내원',
+    textKo: '최근 붉은 달이 떠오르면서 마왕성의 봉인이 흔들리고 있어요. 왕국 곳곳에서 몬스터 토벌 의뢰가 밀려들고 있답니다.',
+  },
+  {
+    speakerKo: '접수원 리아',
+    roleKo: '모험가 길드 안내원',
+    textKo: '초급 모험가시니 먼저 [고블린 광산] 같은 기초 의뢰부터 맡아보시는 걸 추천드려요. 의뢰를 완수할수록 길드 랭크가 올라갑니다!',
+  },
+  {
+    speakerKo: '접수원 리아',
+    roleKo: '모험가 길드 안내원',
+    textKo: '출정 전에는 마법 덱(10장)을 정비하고, 전투에서 얻은 골드와 장비로 마법사님을 강화할 수 있어요. 같은 주문 두 장을 고르면 강력한 합성 마법도 시전된답니다!',
+  },
+  {
+    speakerKo: '접수원 리아',
+    roleKo: '모험가 길드 안내원',
+    textKo: '자, 이제 의뢰 게시판으로 안내해 드릴게요. 무사히 돌아오시길 길드에서 기다리고 있겠습니다!',
+  },
+];
 
 export interface SavedRunPreview {
   readonly roomNameKo: string;
@@ -129,6 +168,7 @@ export interface BattleHudSnapshot {
   readonly isRunVictory: boolean;
   readonly paused: boolean;
   readonly overlay: OverlayMode;
+  readonly prologueLine: PrologueLineSnapshot | null;
   readonly savedRunPreview: SavedRunPreview | null;
   readonly userSettings: UserSettings;
   readonly runStats: RunStats;
@@ -212,6 +252,8 @@ export class BattleController {
 
   private overlay: OverlayMode = 'title';
   private returnOverlay: OverlayMode = 'none';
+  private prologueStep = 0;
+  private prologueReturnToTitle = false;
   private deckViewTab: DeckViewTab = 'draw';
   private pendingSave: { data: RunSaveData; recoveredFromBackup: boolean } | null = null;
   private userSettings: UserSettings;
@@ -330,6 +372,17 @@ export class BattleController {
     const bossEntity =
       this.battle.enemies.find((e) => isBossArchetype(e.archetype) && e.alive) ?? null;
 
+    const currentPrologue =
+      this.overlay === 'prologue' && PROLOGUE_LINES[this.prologueStep]
+        ? {
+            speakerKo: PROLOGUE_LINES[this.prologueStep].speakerKo,
+            roleKo: PROLOGUE_LINES[this.prologueStep].roleKo,
+            textKo: PROLOGUE_LINES[this.prologueStep].textKo,
+            stepIndex: this.prologueStep,
+            totalSteps: PROLOGUE_LINES.length,
+          }
+        : null;
+
     return {
       hp: this.battle.vitals.hp,
       maxHp: this.battle.vitals.maxHp,
@@ -350,6 +403,7 @@ export class BattleController {
       isRunVictory: this.isRunVictory,
       paused: this.clock.isPaused(),
       overlay: this.overlay,
+      prologueLine: currentPrologue,
       savedRunPreview,
       userSettings: { ...this.userSettings },
       runStats: { ...this.runStats },
@@ -840,11 +894,80 @@ export class BattleController {
 
   // ---- Save & Continue (D-M4) ----
 
+  private hasSeenPrologue(): boolean {
+    try {
+      return typeof globalThis.localStorage !== 'undefined' &&
+        globalThis.localStorage.getItem(PROLOGUE_SEEN_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  private markPrologueSeen(): void {
+    try {
+      if (typeof globalThis.localStorage !== 'undefined') {
+        globalThis.localStorage.setItem(PROLOGUE_SEEN_KEY, '1');
+      }
+    } catch {
+      // ignore storage quota / privacy errors
+    }
+  }
+
   enterNewRunFromTitle(): void {
     this.sound.unlock();
     this.sound.playSelect();
     this.pendingSave = null;
     this.saveService.clear();
+    if (!this.hasSeenPrologue()) {
+      this.clock.setPaused(true);
+      this.prologueStep = 0;
+      this.prologueReturnToTitle = false;
+      this.overlay = 'prologue';
+      this.statusMessage = '📜 모험가 길드 접수원 리아의 안내';
+      this.emitSnapshot();
+      return;
+    }
+    this.openStarterDraft();
+  }
+
+  replayPrologue(): void {
+    this.sound.unlock();
+    this.sound.playSelect();
+    this.clock.setPaused(true);
+    this.prologueStep = 0;
+    this.prologueReturnToTitle = true;
+    this.overlay = 'prologue';
+    this.statusMessage = '📜 모험가 길드 프롤로그 다시보기';
+    this.emitSnapshot();
+  }
+
+  advancePrologue(): void {
+    if (this.overlay !== 'prologue') return;
+    this.sound.unlock();
+    this.sound.playSelect();
+    if (this.prologueStep + 1 < PROLOGUE_LINES.length) {
+      this.prologueStep += 1;
+      this.emitSnapshot();
+      return;
+    }
+    this.finishPrologue();
+  }
+
+  skipPrologue(): void {
+    if (this.overlay !== 'prologue') return;
+    this.sound.unlock();
+    this.sound.playSelect();
+    this.finishPrologue();
+  }
+
+  private finishPrologue(): void {
+    this.markPrologueSeen();
+    if (this.prologueReturnToTitle) {
+      this.prologueReturnToTitle = false;
+      this.overlay = 'title';
+      this.emitSnapshot();
+      return;
+    }
     this.openStarterDraft();
   }
 
@@ -1430,7 +1553,11 @@ export class BattleController {
   private emitSnapshot(): void {
     const snap = this.getSnapshot();
     const desiredTrack =
-      snap.overlay === 'title' ? 'title' : snap.isBossRoom ? 'boss' : 'battle';
+      snap.overlay === 'title' || snap.overlay === 'prologue'
+        ? 'title'
+        : snap.isBossRoom
+          ? 'boss'
+          : 'battle';
     this.sound.setBgmTrack(desiredTrack);
     for (const listener of this.snapshotListeners) {
       listener(snap);

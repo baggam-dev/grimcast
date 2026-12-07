@@ -469,6 +469,18 @@ export const PIXEL_ICONS = {
     <rect x="5" y="11" width="6" height="5" fill="#059669"/>
     <rect x="7" y="12" width="2" height="2" fill="#fbbf24"/>
   </svg>`,
+  scroll: `<svg class="px-svg" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+    <rect x="3" y="2" width="10" height="2" fill="#92400e"/>
+    <rect x="2" y="3" width="12" height="2" fill="#d97706"/>
+    <rect x="4" y="4" width="8" height="8" fill="#fef3c7"/>
+    <rect x="3" y="4" width="1" height="8" fill="#d97706"/>
+    <rect x="12" y="4" width="1" height="8" fill="#b45309"/>
+    <rect x="5" y="6" width="6" height="1" fill="#78350f"/>
+    <rect x="5" y="8" width="5" height="1" fill="#78350f"/>
+    <rect x="5" y="10" width="4" height="1" fill="#b91c1c"/>
+    <rect x="2" y="12" width="12" height="2" fill="#d97706"/>
+    <rect x="3" y="13" width="10" height="1" fill="#92400e"/>
+  </svg>`,
 } as const;
 
 /**

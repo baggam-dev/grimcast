@@ -91,6 +91,16 @@ async function main() {
 
     await page.click('[data-testid="title-start-btn"]');
     await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'prologue',
+      null,
+      { timeout: 5000 },
+    );
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: resolve(OUT_DIR, '00a-prologue-cutscene.png') });
+    await page.click('[data-testid="prologue-next-btn"]');
+    await page.waitForTimeout(100);
+    await page.click('[data-testid="prologue-skip-btn"]');
+    await page.waitForFunction(
       () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'draft',
       null,
       { timeout: 5000 },
