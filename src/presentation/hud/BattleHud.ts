@@ -35,6 +35,11 @@ import {
   type LogicalPos,
 } from '../../domain/spatial/BattleProjectionMath.ts';
 import {
+  getArtifactIconSvg,
+  getEquipmentIconSvg,
+  renderApprenticeSilhouetteSvg,
+} from './ItemPixelIcons.ts';
+import {
   PIXEL_ICONS,
   renderFirstPersonStaffSvg,
   renderTitleLogoSvg,
@@ -104,6 +109,7 @@ export class BattleHud {
   private miniVitalsEl!: HTMLElement;
   private slowmoChipEl!: HTMLElement;
   private lastRenderedShield = -1;
+  private codexTab: 'combos' | 'cards' | 'monsters' = 'combos';
   private goldNumEl!: HTMLElement;
   private equipStripEl!: HTMLButtonElement;
   private roomBannerEl!: HTMLElement;
@@ -1421,12 +1427,12 @@ export class BattleHud {
         : def && !def.isStarter
           ? 'upgraded'
           : '';
-      return `<span class="eq-mini ${cls}" title="${EQUIPMENT_SLOT_LABELS_KO[slot]}: ${def ? def.nameKo : '비어 있음'}">${def ? def.icon : '·'}</span>`;
+      return `<span class="eq-mini ${cls}" title="${EQUIPMENT_SLOT_LABELS_KO[slot]}: ${def ? def.nameKo : '비어 있음'}">${getEquipmentIconSvg(id)}</span>`;
     }).join('');
     const artIcons = snap.ownedArtifactIds
       .map((id) => {
         const a = ARTIFACT_CATALOG[id];
-        return `<span class="eq-mini artifact" title="${a.nameKo}: ${a.shortDescKo}">${a.icon}</span>`;
+        return `<span class="eq-mini artifact" title="${a.nameKo}: ${a.shortDescKo}">${getArtifactIconSvg(id)}</span>`;
       })
       .join('');
     const spBadge =
@@ -1998,7 +2004,7 @@ export class BattleHud {
             : `${EQUIPMENT_SLOT_LABELS_KO[def.slot]} · ${eq.price}G`;
         btn.innerHTML = `
           <span class="reward-badge">${badgeText}</span>
-          <strong>${def.icon} ${def.nameKo}</strong>
+          <strong class="shop-item-title">${getEquipmentIconSvg(eq.equipmentId)} ${def.nameKo}</strong>
           <span class="reward-desc">${def.shortDescKo}</span>
         `;
         btn.addEventListener('pointerdown', (e) => {
@@ -2020,7 +2026,7 @@ export class BattleHud {
           btn.dataset.testid = `shop-buy-${art.id}`;
           btn.innerHTML = `
             <span class="reward-badge">${art.purchased ? '보유 중' : `✨ 아티팩트 · ${art.price}G`}</span>
-            <strong>${aDef.icon} ${aDef.nameKo}</strong>
+            <strong class="shop-item-title">${getArtifactIconSvg(art.artifactId)} ${aDef.nameKo}</strong>
             <span class="reward-desc">${aDef.shortDescKo}</span>
           `;
           btn.addEventListener('pointerdown', (e) => {
@@ -2067,17 +2073,185 @@ export class BattleHud {
 
   private renderCodexModal(snap: BattleHudSnapshot): void {
     this.codexListEl.innerHTML = '';
-    const ids: ComboId[] = ['fireball_fusion', 'oil_ignition', 'projectile_reflect'];
-    for (const id of ids) {
-      const entry = COMBO_CODEX_CATALOG[id];
-      const discovered = snap.discoveredCombos.includes(id);
-      const row = document.createElement('div');
-      row.className = `codex-row ${discovered ? 'discovered' : ''}`;
-      row.innerHTML = discovered
-        ? `<strong>✦ ${entry.titleKo}</strong><p>${entry.ruleKo}</p>`
-        : `<strong>??? (미발견)</strong><p>전투 중 연계를 발동하면 규칙이 기록됩니다.</p>`;
-      this.codexListEl.appendChild(row);
+
+    const tabBar = document.createElement('div');
+    tabBar.className = 'codex-tabs';
+    const tabs: Array<{ id: 'combos' | 'cards' | 'monsters'; label: string }> = [
+      { id: 'combos', label: '✦ 합성 & 연계 (9)' },
+      { id: 'cards', label: `🃏 마법 도감 (${Object.keys(snap.catalog).length})` },
+      { id: 'monsters', label: '👹 몬스터 도감 (13)' },
+    ];
+    for (const t of tabs) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `deck-tab-btn${this.codexTab === t.id ? ' active' : ''}`;
+      btn.dataset.hudInteractive = 'true';
+      btn.textContent = t.label;
+      btn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        this.codexTab = t.id;
+        this.renderCodexModal(snap);
+      });
+      tabBar.appendChild(btn);
     }
+    this.codexListEl.appendChild(tabBar);
+
+    if (this.codexTab === 'combos') {
+      const ids: ComboId[] = [
+        'fireball_fusion',
+        'frost_fusion',
+        'lightning_fusion',
+        'shield_fusion',
+        'bash_fusion',
+        'poison_fusion',
+        'siphon_fusion',
+        'oil_ignition',
+        'projectile_reflect',
+      ];
+      for (const id of ids) {
+        const entry = COMBO_CODEX_CATALOG[id];
+        const discovered = snap.discoveredCombos.includes(id);
+        const row = document.createElement('div');
+        row.className = `codex-row ${discovered ? 'discovered' : ''}`;
+        row.innerHTML = discovered
+          ? `<strong>✦ ${entry.titleKo}</strong><p>${entry.ruleKo}</p>`
+          : `<strong>??? (${entry.titleKo.split('→')[0].trim()} · 미발견)</strong><p>전투 중 연계를 발동하면 상세 규칙이 기록됩니다.</p>`;
+        this.codexListEl.appendChild(row);
+      }
+      return;
+    }
+
+    if (this.codexTab === 'cards') {
+      const grid = document.createElement('div');
+      grid.className = 'codex-card-grid';
+      for (const def of Object.values(snap.catalog)) {
+        const el = document.createElement('div');
+        el.className = `codex-card-tile theme-${def.theme}`;
+        el.innerHTML = `
+          <span class="cct-cost">${def.manaCost}</span>
+          <span class="cct-icon">${getCardSvg(def.theme, def.id)}</span>
+          <div class="cct-body">
+            <strong>${def.nameKo}${def.rarity === 'legendary' ? ' ★' : ''}</strong>
+            <small>${def.shortDescKo}</small>
+          </div>
+        `;
+        grid.appendChild(el);
+      }
+      this.codexListEl.appendChild(grid);
+      return;
+    }
+
+    const bestiary: Array<{ name: string; tag: string; tip: string }> = [
+      { name: '해골 병사', tag: '근접', tip: '전방으로 전진해 근접 타격. 황금 경고 시 Space 패링 유효.' },
+      { name: '고블린 척후', tag: '고속 근접', tip: '빠르게 접근해 타격. 서리·회오리·배쉬로 템포 차단.' },
+      { name: '폭탄 고블린', tag: '자폭 / 연쇄폭발', tip: '처치 시 폭발해 주변 적에게 18 광역 피해! 먼저 저격하면 역이용 가능.' },
+      { name: '철벽 방패병', tag: '정면 방어', tip: '직격 투사체 50% 반감. 배쉬(방패 파괴)·독안개·광역 주문이 핵심.' },
+      { name: '돌격 기사', tag: '중거리 돌진', tip: '중거리에서 힘을 모은 뒤 순간 돌진 강타! 배쉬·공명 파동·패링으로 끊기.' },
+      { name: '유령 암살자', tag: '위상 이동', tip: '3.6초마다 반대 레인으로 순간이동. 연쇄 번개·광역·독 장판이 유효.' },
+      { name: '심연 마법사', tag: '원거리', tip: '반사 가능한 마력탄 발사. Space 쳐내기로 +0.5 마나 & 역반사!' },
+      { name: '심연 사제', tag: '치유 지원', tip: '주기적으로 아군 HP +14 치유. 공명 파동으로 후열까지 동시 저격.' },
+      { name: '심연 강령술사', tag: '소환사', tip: '후열에서 해골 하수인을 계속 소환. 최우선 제거 대상.' },
+      { name: '👑 심연의 리치 군주', tag: '보스 · 지하묘지', tip: '해골 소환 + 원거리 탄막. 2페이즈 각성 시 공격 속도 가속.' },
+      { name: '👑 용암 골렘 군주', tag: '보스 · 용암 광산', tip: '정면 방패 보유! 배쉬로 방패를 깨거나 독/저주/광역으로 공략.' },
+      { name: '👑 빙결의 여왕', tag: '보스 · 빙결 성채', tip: '유령 소환 + 2페이즈 시 마나 회복 -0.25/s 한기 오라 전개.' },
+      { name: '👑 심연의 마왕', tag: '최종 의뢰 보스', tip: '마왕성 옥좌의 지배자. 친위 돌격기사·강령술사와 함께 압박.' },
+    ];
+    const bGrid = document.createElement('div');
+    bGrid.className = 'codex-bestiary-grid';
+    for (const m of bestiary) {
+      const row = document.createElement('div');
+      row.className = 'codex-row discovered';
+      row.innerHTML = `<strong>${m.name} <em>[${m.tag}]</em></strong><p>${m.tip}</p>`;
+      bGrid.appendChild(row);
+    }
+    this.codexListEl.appendChild(bGrid);
+  }
+
+  private startEquipmentDrag(
+    e: PointerEvent,
+    eqId: string,
+    sourceBtn: HTMLButtonElement,
+    canSwap: boolean,
+  ): void {
+    if (!canSwap) return;
+    const def = EQUIPMENT_CATALOG[eqId];
+    if (!def) return;
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const pointerId = e.pointerId;
+    let isDragging = false;
+    let ghostEl: HTMLElement | null = null;
+    const targetSlotEl = this.equipBodyEl.querySelector<HTMLElement>(
+      `[data-drop-slot="${def.slot}"]`,
+    );
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      sourceBtn.classList.remove('dragging');
+      targetSlotEl?.classList.remove('drop-ready', 'drop-hover');
+      ghostEl?.remove();
+      ghostEl = null;
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!isDragging && Math.hypot(dx, dy) > 8) {
+        isDragging = true;
+        sourceBtn.classList.add('dragging');
+        targetSlotEl?.classList.add('drop-ready');
+        ghostEl = document.createElement('div');
+        ghostEl.className = `item-drag-ghost${def.isCursed ? ' cursed' : ''}`;
+        ghostEl.innerHTML = `${getEquipmentIconSvg(eqId)}<span>${def.nameKo}</span>`;
+        document.body.appendChild(ghostEl);
+      }
+      if (isDragging && ghostEl) {
+        ghostEl.style.transform = `translate3d(${Math.round(ev.clientX)}px, ${Math.round(ev.clientY)}px, 0) translate(-50%, -60%)`;
+        if (targetSlotEl) {
+          const r = targetSlotEl.getBoundingClientRect();
+          const over =
+            ev.clientX >= r.left - 18 &&
+            ev.clientX <= r.right + 18 &&
+            ev.clientY >= r.top - 18 &&
+            ev.clientY <= r.bottom + 18;
+          targetSlotEl.classList.toggle('drop-hover', over);
+        }
+      }
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      const wasDragging = isDragging;
+      const hitTarget =
+        wasDragging && targetSlotEl
+          ? (() => {
+              const r = targetSlotEl.getBoundingClientRect();
+              return (
+                ev.clientX >= r.left - 24 &&
+                ev.clientX <= r.right + 24 &&
+                ev.clientY >= r.top - 24 &&
+                ev.clientY <= r.bottom + 24
+              );
+            })()
+          : false;
+      cleanup();
+      if (!wasDragging || hitTarget) {
+        this.controller.equipFromInventory(eqId);
+      }
+    };
+
+    const onCancel = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      cleanup();
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
   }
 
   private renderEquipmentModal(snap: BattleHudSnapshot): void {
@@ -2094,6 +2268,19 @@ export class BattleHud {
     `;
     this.equipBodyEl.appendChild(statsBar);
 
+    const paperdollRow = document.createElement('div');
+    paperdollRow.className = 'equip-paperdoll-row';
+
+    const avatarBox = document.createElement('div');
+    avatarBox.className = 'equip-avatar-card';
+    const rankInfo = getGuildRank(snap.runStats.victories);
+    avatarBox.innerHTML = `
+      ${renderApprenticeSilhouetteSvg()}
+      <span class="equip-avatar-rank">${rankInfo.rank}랭크</span>
+      <small>${rankInfo.titleKo}</small>
+    `;
+    paperdollRow.appendChild(avatarBox);
+
     const slotsGrid = document.createElement('div');
     slotsGrid.className = 'equip-slots-grid';
     for (const slot of EQUIPMENT_SLOTS) {
@@ -2107,14 +2294,21 @@ export class BattleHud {
           : '';
       card.className = `equip-slot-card ${stateCls}`;
       card.dataset.testid = `equip-slot-${slot}`;
+      card.dataset.dropSlot = slot;
       card.innerHTML = `
         <span class="equip-slot-label">${EQUIPMENT_SLOT_LABELS_KO[slot]}${def?.isCursed ? ' · ☠️ 저주' : ''}</span>
-        <strong class="equip-item-name">${def ? `${def.icon} ${def.nameKo}` : '— 비어 있음 —'}</strong>
-        <span class="equip-item-desc">${def ? def.shortDescKo : '상점에서 장비를 구입해 장착하세요'}</span>
+        <div class="equip-slot-main">
+          <span class="equip-icon-frame">${getEquipmentIconSvg(equipId)}</span>
+          <div class="equip-slot-text">
+            <strong class="equip-item-name">${def ? def.nameKo : '— 비어 있음 —'}</strong>
+            <span class="equip-item-desc">${def ? def.shortDescKo : '장비를 드래그하거나 탭해 장착'}</span>
+          </div>
+        </div>
       `;
       slotsGrid.appendChild(card);
     }
-    this.equipBodyEl.appendChild(slotsGrid);
+    paperdollRow.appendChild(slotsGrid);
+    this.equipBodyEl.appendChild(paperdollRow);
 
     if (snap.ownedArtifactIds.length > 0) {
       const artRow = document.createElement('div');
@@ -2123,7 +2317,7 @@ export class BattleHud {
         const a = ARTIFACT_CATALOG[id];
         const pill = document.createElement('div');
         pill.className = 'artifact-pill';
-        pill.innerHTML = `<strong>${a.icon} ${a.nameKo}</strong><span>${a.shortDescKo}</span>`;
+        pill.innerHTML = `<span class="art-icon-mini">${getArtifactIconSvg(id)}</span><div><strong>${a.nameKo}</strong><span>${a.shortDescKo}</span></div>`;
         artRow.appendChild(pill);
       }
       this.equipBodyEl.appendChild(artRow);
@@ -2136,7 +2330,7 @@ export class BattleHud {
     bagTitle.innerHTML = `
       <span>보유 장비 가방 (${snap.inventoryEquipmentIds.length})</span>
       <span class="equip-lock-note ${snap.canSwapEquipment ? 'unlocked' : ''}">
-        ${snap.canSwapEquipment ? '✓ 안전 구간 — 자유 교체 가능 (최대 실드는 다음 방 시작 시 반영)' : '🔒 전투 중 교체 불가 (방 사이 안전 구간에서 교체)'}
+        ${snap.canSwapEquipment ? '✓ 안전 구간 — 드래그 또는 탭으로 장착 교체' : '🔒 전투 중 교체 불가 (방 사이 안전 구간에서 교체)'}
       </span>
     `;
     bagSection.appendChild(bagTitle);
@@ -2159,12 +2353,15 @@ export class BattleHud {
         btn.dataset.hudInteractive = 'true';
         btn.dataset.testid = `equip-bag-${eqId}-${idx}`;
         btn.innerHTML = `
-          <span><strong>${def.icon} ${def.nameKo}</strong> (${EQUIPMENT_SLOT_LABELS_KO[def.slot]}) — ${def.shortDescKo}</span>
-          <span class="equip-swap-cta">${snap.canSwapEquipment ? '장착 교체' : '잠김'}</span>
+          <span class="equip-bag-left">
+            <span class="equip-icon-frame sm">${getEquipmentIconSvg(eqId)}</span>
+            <span><strong>${def.nameKo}</strong> (${EQUIPMENT_SLOT_LABELS_KO[def.slot]}) — ${def.shortDescKo}</span>
+          </span>
+          <span class="equip-swap-cta">${snap.canSwapEquipment ? '드래그/탭' : '잠김'}</span>
         `;
         btn.addEventListener('pointerdown', (e) => {
           e.stopPropagation();
-          this.controller.equipFromInventory(eqId);
+          this.startEquipmentDrag(e, eqId, btn, snap.canSwapEquipment);
         });
         bagList.appendChild(btn);
       });

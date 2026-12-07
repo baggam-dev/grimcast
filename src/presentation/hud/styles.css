@@ -2736,6 +2736,221 @@ body {
   line-height: 1.2;
 }
 
+/* Phase 5: Pixel Item Icons, Paperdoll Equipment, Drag-and-Drop & 3-Tab Codex */
+.px-item-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+}
+
+.eq-mini .px-item-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.equip-paperdoll-row {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+  margin-bottom: 8px;
+}
+
+.equip-avatar-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, rgba(24, 34, 62, 0.94), rgba(12, 17, 34, 0.96));
+  border: 1.5px solid #475569;
+}
+
+.px-mage-avatar {
+  width: 44px;
+  height: 58px;
+  image-rendering: pixelated;
+}
+
+.equip-avatar-rank {
+  font-size: 10px;
+  font-weight: 900;
+  color: #fde047;
+}
+
+.equip-avatar-card small {
+  font-size: 8.5px;
+  color: #94a3b8;
+}
+
+.equip-slot-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.equip-icon-frame {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border-radius: 5px;
+  background: rgba(9, 13, 26, 0.9);
+  border: 1px solid #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.equip-icon-frame.sm {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+}
+
+.equip-slot-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.equip-slot-card.drop-ready {
+  border-color: #fbbf24;
+  border-style: dashed;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.4);
+}
+
+.equip-slot-card.drop-hover {
+  border-color: #38bdf8;
+  border-style: solid;
+  background: rgba(14, 52, 82, 0.92);
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.65);
+  transform: scale(1.02);
+}
+
+.equip-bag-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+}
+
+.equip-bag-item.dragging {
+  opacity: 0.4;
+  border-style: dashed;
+}
+
+.item-drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 95;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: rgba(18, 26, 48, 0.96);
+  border: 1.5px solid #fbbf24;
+  color: #fef08a;
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.75);
+}
+
+.item-drag-ghost.cursed {
+  border-color: #c084fc;
+  color: #e9d5ff;
+}
+
+.shop-item-title {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.art-icon-mini {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 4px;
+}
+
+/* 3-Tab Adventurer's Codex */
+.codex-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.codex-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+
+.codex-card-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: rgba(15, 22, 40, 0.92);
+  border: 1px solid #334155;
+}
+
+.codex-card-tile .cct-cost {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  font-size: 9px;
+  font-weight: 900;
+  color: #7dd3fc;
+}
+
+.codex-card-tile .cct-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.codex-card-tile strong {
+  font-size: 10px;
+  color: #f8fafc;
+}
+
+.codex-card-tile small {
+  font-size: 8.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.codex-bestiary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+
+.codex-bestiary-grid .codex-row em {
+  font-style: normal;
+  font-size: 9px;
+  color: #fbbf24;
+  margin-left: 4px;
+}
+
+
 
 
 
