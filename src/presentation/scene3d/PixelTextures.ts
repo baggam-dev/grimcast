@@ -894,5 +894,305 @@ export function createLavaGolemBossSpriteTexture(): THREE.CanvasTexture {
   return finalizePixelTexture(canvas);
 }
 
+/**
+ * PixelCore-inspired procedural pixel-art Form (Normal) & Emissive pipeline:
+ * keeps every normal/emissive texel locked to the crisp NearestFilter pixel grid
+ * so real-time 3D torchlights and spell flashes sculpt stone, cloth, and sprites.
+ */
+function finalizeNormalTexture(
+  canvas: HTMLCanvasElement,
+  repeatX = 1,
+  repeatY = 1,
+): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.NoColorSpace;
+  if (repeatX !== 1 || repeatY !== 1) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+  }
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function heightFieldToNormalTexture(
+  height: Float32Array,
+  width: number,
+  heightPx: number,
+  strength: number,
+  wrap: boolean,
+  repeatX = 1,
+  repeatY = 1,
+): THREE.CanvasTexture {
+  const { canvas, ctx } = createPixelCanvas(width, heightPx);
+  const img = ctx.createImageData(width, heightPx);
+  const data = img.data;
+
+  const sample = (x: number, y: number): number => {
+    const sx = wrap
+      ? ((x % width) + width) % width
+      : Math.max(0, Math.min(width - 1, x));
+    const sy = wrap
+      ? ((y % heightPx) + heightPx) % heightPx
+      : Math.max(0, Math.min(heightPx - 1, y));
+    return height[sy * width + sx];
+  };
+
+  for (let y = 0; y < heightPx; y++) {
+    for (let x = 0; x < width; x++) {
+      const dhdx = (sample(x + 1, y) - sample(x - 1, y)) * 0.5;
+      const dhdy = (sample(x, y + 1) - sample(x, y - 1)) * 0.5;
+      // Canvas Y grows downward while OpenGL UV V grows upward, so +dhdy faces +Y.
+      const nx = -dhdx * strength;
+      const ny = dhdy * strength;
+      const nz = 1.0;
+      const invLen = 1 / Math.hypot(nx, ny, nz);
+
+      const idx = (y * width + x) * 4;
+      data[idx] = Math.round((nx * invLen * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((ny * invLen * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((nz * invLen * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  return finalizeNormalTexture(canvas, repeatX, repeatY);
+}
+
+export function createStoneFloorNormalTexture(): THREE.CanvasTexture {
+  const W = 32;
+  const H = 32;
+  const height = new Float32Array(W * H);
+  // Grout recessed at 0.0
+  const tiles = [
+    { x: 1, y: 1, w: 14, h: 14 },
+    { x: 17, y: 1, w: 14, h: 14 },
+    { x: 1, y: 17, w: 14, h: 14 },
+    { x: 17, y: 17, w: 14, h: 14 },
+  ];
+
+  for (const t of tiles) {
+    for (let dy = 0; dy < t.h; dy++) {
+      for (let dx = 0; dx < t.w; dx++) {
+        const isBevel = dx === 0 || dy === 0 || dx === t.w - 1 || dy === t.h - 1;
+        let h = isBevel ? 0.62 : 1.0;
+        if ((dx === 3 && dy === 4) || (dx === 4 && dy === 4) || (dx === 9 && dy === 10)) {
+          h = 1.08;
+        } else if (
+          (dx >= 6 && dx <= 8 && dy === 7) ||
+          (dx === 11 && (dy === 3 || dy === 4))
+        ) {
+          h = 0.82;
+        }
+        height[(t.y + dy) * W + (t.x + dx)] = h;
+      }
+    }
+  }
+
+  return heightFieldToNormalTexture(height, W, H, 2.2, true, 6, 9);
+}
+
+export function createStoneWallNormalTexture(
+  repeatX = 2,
+  repeatY = 2,
+): THREE.CanvasTexture {
+  const W = 32;
+  const H = 32;
+  const height = new Float32Array(W * H);
+
+  const rows = [
+    { y: 1, h: 7, offsets: [1, 17] },
+    { y: 9, h: 7, offsets: [9, 25, -7] },
+    { y: 17, h: 7, offsets: [1, 17] },
+    { y: 25, h: 6, offsets: [9, 25, -7] },
+  ];
+
+  for (const row of rows) {
+    for (const ox of row.offsets) {
+      for (let dy = 0; dy < row.h; dy++) {
+        for (let dx = 0; dx < 15; dx++) {
+          const px = ox + dx;
+          if (px < 0 || px >= W) continue;
+          const isBevel = dx === 0 || dy === 0 || dx === 14 || dy === row.h - 1;
+          let h = isBevel ? 0.65 : 1.0;
+          if (dy === 3 && (dx === 5 || dx === 6)) {
+            h = 0.82;
+          }
+          height[(row.y + dy) * W + px] = h;
+        }
+      }
+    }
+  }
+
+  return heightFieldToNormalTexture(height, W, H, 2.4, true, repeatX, repeatY);
+}
+
+export function createBannerNormalTexture(): THREE.CanvasTexture {
+  const W = 16;
+  const H = 32;
+  const height = new Float32Array(W * H);
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (y < 2 && x >= 1 && x <= 14) {
+        height[y * W + x] = 1.15;
+      } else if (x >= 2 && x <= 13 && y >= 2) {
+        // Three vertical draped cloth folds across the banner
+        const fold = 0.65 + Math.sin(((x - 2) / 11) * Math.PI * 5) * 0.25;
+        height[y * W + x] = fold;
+      }
+    }
+  }
+
+  return heightFieldToNormalTexture(height, W, H, 1.8, false);
+}
+
+/**
+ * Generates a rounded pixel-art tangent-space normal map from any sprite's albedo canvas
+ * using silhouette distance (formRound) + subtle luminance relief.
+ */
+export function createSpriteNormalFromAlbedo(
+  albedoTex: THREE.CanvasTexture,
+  strength = 1.65,
+): THREE.CanvasTexture {
+  const srcCanvas = albedoTex.image as HTMLCanvasElement;
+  const W = srcCanvas.width;
+  const H = srcCanvas.height;
+  const srcCtx = srcCanvas.getContext('2d');
+  if (!srcCtx) {
+    return heightFieldToNormalTexture(new Float32Array(W * H), W, H, strength, false);
+  }
+  const srcData = srcCtx.getImageData(0, 0, W, H).data;
+
+  // 2-pass Chamfer distance-to-transparent-edge inside the sprite silhouette
+  const INF = 999;
+  const dist = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    dist[i] = srcData[i * 4 + 3] >= 128 ? INF : 0;
+  }
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const idx = y * W + x;
+      let d = dist[idx];
+      if (d === 0) continue;
+      if (x > 0) d = Math.min(d, dist[idx - 1] + 1);
+      if (y > 0) d = Math.min(d, dist[idx - W] + 1);
+      if (x > 0 && y > 0) d = Math.min(d, dist[idx - W - 1] + 1.414);
+      if (x < W - 1 && y > 0) d = Math.min(d, dist[idx - W + 1] + 1.414);
+      dist[idx] = d;
+    }
+  }
+  for (let y = H - 1; y >= 0; y--) {
+    for (let x = W - 1; x >= 0; x--) {
+      const idx = y * W + x;
+      let d = dist[idx];
+      if (d === 0) continue;
+      if (x < W - 1) d = Math.min(d, dist[idx + 1] + 1);
+      if (y < H - 1) d = Math.min(d, dist[idx + W] + 1);
+      if (x < W - 1 && y < H - 1) d = Math.min(d, dist[idx + W + 1] + 1.414);
+      if (x > 0 && y < H - 1) d = Math.min(d, dist[idx + W - 1] + 1.414);
+      dist[idx] = d;
+    }
+  }
+
+  const height = new Float32Array(W * H);
+  const maxBevel = 4.5;
+  for (let i = 0; i < W * H; i++) {
+    const a = srcData[i * 4 + 3];
+    if (a < 128) {
+      height[i] = 0;
+      continue;
+    }
+    const r = srcData[i * 4] / 255;
+    const g = srcData[i * 4 + 1] / 255;
+    const b = srcData[i * 4 + 2] / 255;
+    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+    const bevel = Math.min(1, dist[i] / maxBevel);
+    // Smooth rounded dome profile + subtle detail relief from pixel luminance
+    const dome = Math.sqrt(Math.max(0, 1 - (1 - bevel) * (1 - bevel)));
+    height[i] = dome * 0.78 + luma * 0.28;
+  }
+
+  return heightFieldToNormalTexture(height, W, H, strength, false);
+}
+
+/**
+ * Generates a stone-relief normal map from an opaque architectural pixel canvas (e.g. Title Portal Arch).
+ */
+export function createSurfaceNormalFromAlbedo(
+  albedoTex: THREE.CanvasTexture,
+  strength = 1.9,
+): THREE.CanvasTexture {
+  const srcCanvas = albedoTex.image as HTMLCanvasElement;
+  const W = srcCanvas.width;
+  const H = srcCanvas.height;
+  const srcCtx = srcCanvas.getContext('2d');
+  const height = new Float32Array(W * H);
+  if (srcCtx) {
+    const srcData = srcCtx.getImageData(0, 0, W, H).data;
+    for (let i = 0; i < W * H; i++) {
+      const r = srcData[i * 4] / 255;
+      const g = srcData[i * 4 + 1] / 255;
+      const b = srcData[i * 4 + 2] / 255;
+      height[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+    }
+  }
+  return heightFieldToNormalTexture(height, W, H, strength, false);
+}
+
+/**
+ * Extracts crisp self-luminous pixel accents (glowing eyes, runes, arcane orbs, magma cracks,
+ * bomb fuses) from an albedo canvas while excluding neutral bone, steel, skin, and dark cloth.
+ */
+export function createEmissiveFromAlbedo(
+  albedoTex: THREE.CanvasTexture,
+): THREE.CanvasTexture {
+  const srcCanvas = albedoTex.image as HTMLCanvasElement;
+  const W = srcCanvas.width;
+  const H = srcCanvas.height;
+  const { canvas, ctx } = createPixelCanvas(W, H);
+  const srcCtx = srcCanvas.getContext('2d');
+  if (!srcCtx) {
+    return finalizePixelTexture(canvas);
+  }
+
+  const srcData = srcCtx.getImageData(0, 0, W, H).data;
+  const outImg = ctx.createImageData(W, H);
+  const out = outImg.data;
+
+  for (let i = 0; i < W * H; i++) {
+    const idx = i * 4;
+    const a = srcData[idx + 3];
+    if (a < 128) continue;
+
+    const r = srcData[idx];
+    const g = srcData[idx + 1];
+    const b = srcData[idx + 2];
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const sat = max > 0 ? (max - min) / max : 0;
+
+    // Bright saturated accents (amber/gold eyes, magma, fuses, cyan/violet/emerald runes & orbs)
+    // plus bright cyan/emerald hot cores, excluding pale bone/steel (low sat) and goblin skin (max < 210).
+    const isSaturatedGlow = max >= 210 && sat >= 0.4;
+    const isCoolHotCore = max >= 235 && sat >= 0.22 && (b - r >= 20 || g - r >= 20);
+    if (isSaturatedGlow || isCoolHotCore) {
+      out[idx] = r;
+      out[idx + 1] = g;
+      out[idx + 2] = b;
+      out[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(outImg, 0, 0);
+  return finalizePixelTexture(canvas);
+}
+
+
 
 

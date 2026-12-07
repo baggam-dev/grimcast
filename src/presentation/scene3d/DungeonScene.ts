@@ -20,11 +20,13 @@ import {
 } from '../../domain/spatial/BattleProjectionMath.ts';
 import { BattleProjection } from './BattleProjection.ts';
 import {
+  createBannerNormalTexture,
   createBannerTexture,
   createBomberSpriteTexture,
   createBossLichSpriteTexture,
   createBrazierFlameTexture,
   createBrazierStandTexture,
+  createEmissiveFromAlbedo,
   createGoblinSpriteTexture,
   createLavaGolemBossSpriteTexture,
   createMageSpriteTexture,
@@ -33,12 +35,22 @@ import {
   createRuneCircleTexture,
   createShieldbearerSpriteTexture,
   createSkeletonSpriteTexture,
+  createSpriteNormalFromAlbedo,
+  createStoneFloorNormalTexture,
   createStoneFloorTexture,
+  createStoneWallNormalTexture,
   createStoneWallTexture,
+  createSurfaceNormalFromAlbedo,
   createTelegraphIconTexture,
   createTitlePortalArchTexture,
   createTorchFlameTexture,
 } from './PixelTextures.ts';
+
+interface SpriteTextureSet {
+  readonly map: THREE.CanvasTexture;
+  readonly normalMap: THREE.CanvasTexture;
+  readonly emissiveMap: THREE.CanvasTexture;
+}
 
 export type DungeonTheme = 'standard' | 'elite' | 'forge' | 'boss_lich' | 'boss_golem';
 
@@ -133,14 +145,14 @@ export class DungeonScene {
   private readonly frostRuneTex: THREE.CanvasTexture;
   private readonly meleeTelegraphTex: THREE.CanvasTexture;
   private readonly rangedTelegraphTex: THREE.CanvasTexture;
-  private readonly skeletonTex: THREE.CanvasTexture;
-  private readonly goblinTex: THREE.CanvasTexture;
-  private readonly bomberTex: THREE.CanvasTexture;
-  private readonly shieldbearerTex: THREE.CanvasTexture;
-  private readonly mageTex: THREE.CanvasTexture;
-  private readonly priestTex: THREE.CanvasTexture;
-  private readonly bossTex: THREE.CanvasTexture;
-  private readonly bossGolemTex: THREE.CanvasTexture;
+  private readonly skeletonTex: SpriteTextureSet;
+  private readonly goblinTex: SpriteTextureSet;
+  private readonly bomberTex: SpriteTextureSet;
+  private readonly shieldbearerTex: SpriteTextureSet;
+  private readonly mageTex: SpriteTextureSet;
+  private readonly priestTex: SpriteTextureSet;
+  private readonly bossTex: SpriteTextureSet;
+  private readonly bossGolemTex: SpriteTextureSet;
 
   private readonly activeProjectiles: ActiveProjectile[] = [];
   private readonly activeBursts: ActiveBurst[] = [];
@@ -170,6 +182,7 @@ export class DungeonScene {
     drift: number;
   }> = [];
   private titleRuneLight: THREE.PointLight | null = null;
+  private titleArchMat: THREE.MeshStandardMaterial | null = null;
   private isTitleMode = false;
 
   private readonly enemyHitFlash = new Map<number, number>();
@@ -207,14 +220,21 @@ export class DungeonScene {
     this.frostRuneTex = createRuneCircleTexture('#7dd3fc');
     this.meleeTelegraphTex = createTelegraphIconTexture();
     this.rangedTelegraphTex = createRangedTelegraphTexture();
-    this.skeletonTex = createSkeletonSpriteTexture();
-    this.goblinTex = createGoblinSpriteTexture();
-    this.bomberTex = createBomberSpriteTexture();
-    this.shieldbearerTex = createShieldbearerSpriteTexture();
-    this.mageTex = createMageSpriteTexture();
-    this.priestTex = createPriestSpriteTexture();
-    this.bossTex = createBossLichSpriteTexture();
-    this.bossGolemTex = createLavaGolemBossSpriteTexture();
+
+    const buildSpriteSet = (map: THREE.CanvasTexture): SpriteTextureSet => ({
+      map,
+      normalMap: createSpriteNormalFromAlbedo(map, 1.65),
+      emissiveMap: createEmissiveFromAlbedo(map),
+    });
+
+    this.skeletonTex = buildSpriteSet(createSkeletonSpriteTexture());
+    this.goblinTex = buildSpriteSet(createGoblinSpriteTexture());
+    this.bomberTex = buildSpriteSet(createBomberSpriteTexture());
+    this.shieldbearerTex = buildSpriteSet(createShieldbearerSpriteTexture());
+    this.mageTex = buildSpriteSet(createMageSpriteTexture());
+    this.priestTex = buildSpriteSet(createPriestSpriteTexture());
+    this.bossTex = buildSpriteSet(createBossLichSpriteTexture());
+    this.bossGolemTex = buildSpriteSet(createLavaGolemBossSpriteTexture());
 
     this.buildLighting();
     this.buildDungeonArchitecture();
@@ -283,14 +303,20 @@ export class DungeonScene {
     const flameTex = createBrazierFlameTexture();
 
     // Gothic Rune Archway Portal wall framing the dark dungeon entrance
-    const archMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(11.6, 6.2),
-      new THREE.MeshStandardMaterial({
-        map: portalTex,
-        roughness: 0.84,
-        metalness: 0.08,
-      }),
-    );
+    const portalNormalTex = createSurfaceNormalFromAlbedo(portalTex, 1.85);
+    const portalEmissiveTex = createEmissiveFromAlbedo(portalTex);
+    const archMat = new THREE.MeshStandardMaterial({
+      map: portalTex,
+      normalMap: portalNormalTex,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      emissiveMap: portalEmissiveTex,
+      emissive: new THREE.Color(0xffffff),
+      emissiveIntensity: 1.25,
+      roughness: 0.84,
+      metalness: 0.08,
+    });
+    this.titleArchMat = archMat;
+    const archMesh = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 6.2), archMat);
     archMesh.position.set(0, 3.02, -5.45);
     this.titlePortalGroup.add(archMesh);
 
@@ -471,16 +497,26 @@ export class DungeonScene {
 
   private buildDungeonArchitecture(): void {
     const floorTex = createStoneFloorTexture();
+    const floorNormalTex = createStoneFloorNormalTexture();
     const wallTex = createStoneWallTexture(4, 2);
+    const wallNormalTex = createStoneWallNormalTexture(4, 2);
     const pillarTex = createStoneWallTexture(1, 3);
+    const pillarNormalTex = createStoneWallNormalTexture(1, 3);
     const bannerTex = createBannerTexture();
+    const bannerNormalTex = createBannerNormalTexture();
     const torchTex = createTorchFlameTexture();
 
     const floorGeo = new THREE.PlaneGeometry(14, 22);
     floorGeo.rotateX(-Math.PI / 2);
     const floor = new THREE.Mesh(
       floorGeo,
-      new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.88, metalness: 0.08 }),
+      new THREE.MeshStandardMaterial({
+        map: floorTex,
+        normalMap: floorNormalTex,
+        normalScale: new THREE.Vector2(0.9, 0.9),
+        roughness: 0.86,
+        metalness: 0.08,
+      }),
     );
     floor.position.set(0, 0, -9);
     this.scene.add(floor);
@@ -510,8 +546,10 @@ export class DungeonScene {
 
     const wallMat = new THREE.MeshStandardMaterial({
       map: wallTex,
-      roughness: 0.9,
-      metalness: 0.05,
+      normalMap: wallNormalTex,
+      normalScale: new THREE.Vector2(1.0, 1.0),
+      roughness: 0.88,
+      metalness: 0.06,
     });
     const wallGeo = new THREE.PlaneGeometry(22, 6.4);
     const leftWall = new THREE.Mesh(wallGeo, wallMat);
@@ -537,7 +575,9 @@ export class DungeonScene {
 
     const pillarMat = new THREE.MeshStandardMaterial({
       map: pillarTex,
-      roughness: 0.85,
+      normalMap: pillarNormalTex,
+      normalScale: new THREE.Vector2(1.0, 1.0),
+      roughness: 0.84,
       metalness: 0.08,
     });
     const archLintel = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.8, 0.9), pillarMat);
@@ -547,6 +587,8 @@ export class DungeonScene {
     const pillarGeo = new THREE.BoxGeometry(1.15, 6.2, 1.15);
     const bannerMat = new THREE.MeshStandardMaterial({
       map: bannerTex,
+      normalMap: bannerNormalTex,
+      normalScale: new THREE.Vector2(0.75, 0.75),
       alphaTest: 0.5,
       roughness: 0.8,
       side: THREE.DoubleSide,
@@ -821,7 +863,7 @@ export class DungeonScene {
     const w = this.projection.config.enemyBaseWidthWorld * scaleMult;
     const h = this.projection.config.enemyBaseHeightWorld * scaleMult;
 
-    const tex =
+    const texSet =
       archetype === 'boss_golem'
         ? this.bossGolemTex
         : archetype === 'boss'
@@ -838,17 +880,36 @@ export class DungeonScene {
                     ? this.goblinTex
                     : this.skeletonTex;
 
+    const spriteGeo = new THREE.PlaneGeometry(w, h);
     const spriteMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, h),
+      spriteGeo,
       new THREE.MeshStandardMaterial({
-        map: tex,
+        map: texSet.map,
+        normalMap: texSet.normalMap,
+        normalScale: new THREE.Vector2(0.95, 0.95),
         alphaTest: 0.5,
         roughness: 0.78,
-        metalness: 0.05,
+        metalness: 0.06,
         side: THREE.DoubleSide,
       }),
     );
     spriteMesh.position.y = h * 0.5;
+
+    // Self-luminous pixel accents (eyes, runes, staff crystals, magma cracks, fuses)
+    // layered as a child so they follow lookAt/squash while keeping spriteMat hit-flash intact.
+    const emissiveMesh = new THREE.Mesh(
+      spriteGeo,
+      new THREE.MeshBasicMaterial({
+        map: texSet.emissiveMap,
+        transparent: true,
+        alphaTest: 0.25,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    emissiveMesh.position.z = 0.004;
+    spriteMesh.add(emissiveMesh);
+
     group.add(spriteMesh);
 
     const shadowGeo = new THREE.CircleGeometry(w * 0.42, 16);
@@ -1447,7 +1508,11 @@ export class DungeonScene {
         b.flame.scale.set(1 + flicker * 0.35, 1 + flicker * 0.75, 1);
       }
       if (this.titleRuneLight) {
-        this.titleRuneLight.intensity = 2.1 + Math.sin(this.elapsedSec * 2.4) * 0.65;
+        const runePulse = Math.sin(this.elapsedSec * 2.4);
+        this.titleRuneLight.intensity = 2.1 + runePulse * 0.65;
+        if (this.titleArchMat) {
+          this.titleArchMat.emissiveIntensity = 1.2 + runePulse * 0.35;
+        }
       }
       for (const em of this.titleEmbers) {
         const cycle = (this.elapsedSec * em.speed + em.phase) % 1.0;
