@@ -19,6 +19,12 @@ import {
   EQUIPMENT_SLOT_LABELS_KO,
 } from '../../domain/equipment/EquipmentCatalog.ts';
 import {
+  QUEST_CATALOG,
+  QUEST_ORDER,
+  getGuildRank,
+  getNodeScoutInfo,
+} from '../../domain/run/QuestCatalog.ts';
+import {
   COMBO_CODEX_CATALOG,
   SHOP_HEAL_PRICE,
   SHOP_REMOVE_PRICE,
@@ -129,6 +135,8 @@ export class BattleHud {
   private titleContinueBtnEl!: HTMLButtonElement;
   private titleStartBtnEl!: HTMLButtonElement;
   private draftOverlayEl!: HTMLElement;
+  private questBoardEl!: HTMLElement;
+  private questNpcQuoteEl!: HTMLElement;
   private draftAscGroupEl!: HTMLElement;
   private draftAscDescEl!: HTMLElement;
   private draftSeedInputEl!: HTMLInputElement;
@@ -361,7 +369,7 @@ export class BattleHud {
         <div class="title-stage" data-hud-interactive="true">
           <div class="title-hero">
             ${renderTitleLogoSvg()}
-            <p class="title-subtitle">도트 고정 1인칭 마법 덱빌딩 로그라이트</p>
+            <p class="title-subtitle">마왕의 그림자가 드리운 대륙 · 견습 마법사의 모험가 길드 의뢰</p>
             <div class="title-stats-pill" data-el="title-stats" data-testid="title-stats"></div>
           </div>
 
@@ -391,7 +399,7 @@ export class BattleHud {
             >
               <span class="px-icon-slot">${PIXEL_ICONS.staff}</span>
               <span class="px-menu-text">
-                <strong data-el="title-start-label">던전 입장</strong>
+                <strong data-el="title-start-label">길드 의뢰 · 던전 입장</strong>
               </span>
             </button>
 
@@ -421,13 +429,13 @@ export class BattleHud {
         </div>
       </div>
 
-      <!-- Starter Deck Random Draft Modal (3 Full Rerolls + 3 Pick-1-of-3 Swaps) -->
+      <!-- Guild Quest Board & Starter Deck Draft Modal -->
       <div class="modal-backdrop" data-el="draft-overlay" data-testid="draft-overlay" data-hud-interactive="true">
         <div class="modal-card xwide draft-modal-card" data-hud-interactive="true">
           <div class="draft-header">
             <div class="draft-title-col">
-              <h3>🎲 출발 덱 드래프트 (10장)</h3>
-              <span class="draft-sub">카드를 탭하면 3택1로 개별 교체할 수 있습니다</span>
+              <h3>📜 모험가 길드 의뢰 &amp; 출발 마법 준비</h3>
+              <span class="draft-sub">수행할 의뢰를 고르고 시작 덱(10장)을 조정해 출정하세요</span>
             </div>
             <div class="draft-controls">
               <span class="draft-swap-pill" data-el="draft-swap-count" data-testid="draft-swap-count">교체 3/3</span>
@@ -442,6 +450,13 @@ export class BattleHud {
               </button>
             </div>
           </div>
+
+          <div class="npc-dialogue-bar lia" data-hud-interactive="true">
+            <span class="npc-avatar">${PIXEL_ICONS.npcLia}</span>
+            <span class="npc-speech" data-el="quest-npc-quote"></span>
+          </div>
+
+          <div class="quest-board-strip" data-el="quest-board" data-testid="quest-board" data-hud-interactive="true"></div>
 
           <div class="draft-meta-row" data-hud-interactive="true">
             <div class="asc-bar">
@@ -785,6 +800,8 @@ export class BattleHud {
     this.titleContinueBtnEl = this.query('[data-el="title-continue-btn"]') as HTMLButtonElement;
     this.titleStartBtnEl = this.query('[data-el="title-start-btn"]') as HTMLButtonElement;
     this.draftOverlayEl = this.query('[data-el="draft-overlay"]');
+    this.questBoardEl = this.query('[data-el="quest-board"]');
+    this.questNpcQuoteEl = this.query('[data-el="quest-npc-quote"]');
     this.draftAscGroupEl = this.query('[data-el="draft-asc-group"]');
     this.draftAscDescEl = this.query('[data-el="draft-asc-desc"]');
     this.draftSeedInputEl = this.query('[data-el="draft-seed-input"]') as HTMLInputElement;
@@ -1584,11 +1601,12 @@ export class BattleHud {
 
     if (snap.overlay === 'title') {
       const rs = snap.runStats;
-      const hasStats = rs.totalRuns > 0;
-      this.titleStatsEl.classList.toggle('visible', hasStats);
-      if (hasStats) {
-        this.titleStatsEl.textContent = `🏆 클리어 ${rs.victories}회 · 도전 ${rs.totalRuns}회 · 최고 돌파 ${rs.bestRoomsCleared}방`;
-      }
+      const guildRank = getGuildRank(rs.victories);
+      this.titleStatsEl.classList.add('visible');
+      this.titleStatsEl.textContent =
+        rs.totalRuns > 0
+          ? `🏅 길드 ${guildRank.rank}랭크 [${guildRank.titleKo}] · 의뢰 완수 ${rs.victories}회 · 최고 ${rs.bestRoomsCleared}방`
+          : `🏅 길드 ${guildRank.rank}랭크 [${guildRank.titleKo}] · 첫 의뢰를 수주하세요`;
 
       const p = snap.savedRunPreview;
       this.titleContinueBtnEl.classList.toggle('visible', p !== null);
@@ -1641,7 +1659,7 @@ export class BattleHud {
         ? `${snap.deckViewTab}:${snap.drawPileIds.join(',')}:${snap.discardPileIds.join(',')}:${snap.deckDefinitionIds.join(',')}`
         : '';
     const equipSig = `${EQUIPMENT_SLOTS.map((s) => snap.equipped[s] ?? '').join(',')}|${snap.inventoryEquipmentIds.join(',')}|${snap.ownedArtifactIds.join(',')}|${snap.canSwapEquipment}|${snap.activeShopEquipment.map((e) => `${e.id}:${e.purchased}`).join(',')}|${snap.activeShopArtifact ? `${snap.activeShopArtifact.id}:${snap.activeShopArtifact.purchased}` : ''}`;
-    const modalSig = `${snap.overlay}:${snap.gold}:${snap.hp}:${snap.deckDefinitionIds.length}:${snap.currentNodeId}:${snap.discoveredCombos.join(',')}:${snap.shopRemoveUsed}:${snap.shopHealUsed}:${equipSig}:${draftSig}:${deckSig}`;
+    const modalSig = `${snap.overlay}:${snap.activeQuest.id}:${snap.gold}:${snap.hp}:${snap.deckDefinitionIds.length}:${snap.currentNodeId}:${snap.discoveredCombos.join(',')}:${snap.shopRemoveUsed}:${snap.shopHealUsed}:${equipSig}:${draftSig}:${deckSig}`;
     if (modalSig !== this.lastModalSignature) {
       this.lastModalSignature = modalSig;
       if (snap.overlay === 'draft') this.renderDraftModal(snap);
@@ -1708,6 +1726,30 @@ export class BattleHud {
   private renderDraftModal(snap: BattleHudSnapshot): void {
     const draft = snap.starterDraft;
     if (!draft) return;
+
+    this.questBoardEl.innerHTML = '';
+    for (const qid of QUEST_ORDER) {
+      const q = QUEST_CATALOG[qid];
+      const isSel = snap.activeQuest.id === qid;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `quest-chip rank-${q.rank}${isSel ? ' selected' : ''}`;
+      btn.dataset.hudInteractive = 'true';
+      btn.dataset.testid = `quest-${qid}`;
+      btn.innerHTML = `
+        <span class="quest-rank-tag">${q.rank}</span>
+        <span class="quest-chip-body">
+          <strong>${q.titleKo}</strong>
+          <small>${q.typeLabelKo} · ${q.targetBossNameKo}</small>
+        </span>
+      `;
+      btn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        this.controller.selectQuest(qid);
+      });
+      this.questBoardEl.appendChild(btn);
+    }
+    this.questNpcQuoteEl.textContent = snap.activeQuest.npcQuoteKo;
 
     const asc = (snap.config.ascensionLevel ?? 0) as AscensionLevel;
     this.draftAscGroupEl.querySelectorAll<HTMLButtonElement>('[data-asc]').forEach((btn) => {
@@ -1837,6 +1879,18 @@ export class BattleHud {
 
   private renderRouteModal(snap: BattleHudSnapshot): void {
     this.routeMapEl.innerHTML = '';
+    const q = snap.activeQuest;
+    const questHeader = document.createElement('div');
+    questHeader.className = 'route-quest-banner';
+    questHeader.innerHTML = `
+      <span>📜 <strong>[${q.rank}랭크 · ${q.typeLabelKo}] ${q.titleKo}</strong> (${q.regionKo})</span>
+      <span class="rq-target">🎯 목표: ${q.targetBossNameKo}</span>
+    `;
+    this.routeMapEl.appendChild(questHeader);
+
+    const tiersWrap = document.createElement('div');
+    tiersWrap.className = 'route-tiers-row';
+
     const tiers = [1, 2, 3, 4, 5, 6, 7];
     for (const tier of tiers) {
       const col = document.createElement('div');
@@ -1847,6 +1901,7 @@ export class BattleHud {
         const isCleared = snap.clearedNodeIds.includes(node.id);
         const isAvailable = snap.availableNextNodeIds.includes(node.id);
         const modId = snap.nodeModifiers[node.id] ?? 'none';
+        const scout = getNodeScoutInfo(node, modId, q);
         const modBadge =
           modId !== 'none'
             ? `<span class="route-mod-pill">${ROOM_MODIFIER_META[modId].labelKo}</span>`
@@ -1857,6 +1912,7 @@ export class BattleHud {
         btn.disabled = !isAvailable;
         btn.dataset.hudInteractive = 'true';
         btn.dataset.testid = `route-${node.id}`;
+        btn.title = `${scout.threatKo} | ${scout.lootKo}`;
         const icon =
           node.type === 'boss'
             ? '👑'
@@ -1871,7 +1927,8 @@ export class BattleHud {
                     : '⚔️';
         btn.innerHTML = `
           <span class="route-title">${icon} ${node.nameKo}</span>
-          <span class="route-sub">${node.riskLabelKo}</span>
+          <span class="route-scout-meta"><em class="route-danger">${scout.dangerStars}</em> · ${scout.threatKo}</span>
+          <span class="route-loot">${scout.lootKo}</span>
           ${modBadge}
         `;
         if (isAvailable) {
@@ -1882,12 +1939,21 @@ export class BattleHud {
         }
         col.appendChild(btn);
       }
-      this.routeMapEl.appendChild(col);
+      tiersWrap.appendChild(col);
     }
+    this.routeMapEl.appendChild(tiersWrap);
   }
 
   private renderShopModal(snap: BattleHudSnapshot): void {
     this.shopBodyEl.innerHTML = '';
+
+    const npcBar = document.createElement('div');
+    npcBar.className = 'npc-dialogue-bar merchant';
+    npcBar.innerHTML = `
+      <span class="npc-avatar">${PIXEL_ICONS.npcMerchant}</span>
+      <span class="npc-speech"><strong>떠돌이 상인 바르토:</strong> "어서 오게, 견습 마법사! 소굴 깊숙이 가기 전에 좋은 장비와 주문을 챙겨두라고."</span>
+    `;
+    this.shopBodyEl.appendChild(npcBar);
 
     const topRow = document.createElement('div');
     topRow.className = 'shop-items-row';
@@ -2110,16 +2176,18 @@ export class BattleHud {
   private renderResultModal(snap: BattleHudSnapshot): void {
     const t = snap.runTotals;
     const asc = (snap.config.ascensionLevel ?? 0) as AscensionLevel;
+    const rankInfo = getGuildRank(snap.runStats.victories);
+    const q = snap.activeQuest;
     this.resultTitleEl.textContent = snap.isRunVictory
-      ? '✦ 보스 격파 — 런 클리어! ✦'
-      : '전투 패배';
+      ? `✦ [${q.rank}랭크] ${q.titleKo} 완수! ✦`
+      : `의뢰 실패 — ${q.titleKo}`;
     this.resultStatsEl.innerHTML = `
+      <div><span>모험가 길드 랭크</span><strong>${rankInfo.rank}랭크 · ${rankInfo.titleKo}</strong></div>
+      <div><span>수행 의뢰 / 목표</span><strong>[${q.rank}] ${q.targetBossNameKo}</strong></div>
       <div><span>런 시드 / 난이도</span><strong>#${snap.runSeed} · ${ASCENSION_META[asc].labelKo}</strong></div>
       <div><span>돌파한 전투방</span><strong>${t.roomsCleared}방</strong></div>
       <div><span>총 카드 시전 / 합성</span><strong>${t.cardsCast}회 / ${t.fusionsCast}회</strong></div>
-      <div><span>기름 점화 / 투사체 반사</span><strong>${t.ignitionsTriggered}회 / ${t.reflectionsTriggered}회</strong></div>
-      <div><span>총 가한 피해</span><strong>${t.totalDamageDealt}</strong></div>
-      <div><span>최종 HP / 골드</span><strong>${snap.hp}/${snap.maxHp} · ${snap.gold}G</strong></div>
+      <div><span>총 가한 피해 / 최종 골드</span><strong>${t.totalDamageDealt} · ${snap.gold}G</strong></div>
     `;
   }
 

@@ -29,6 +29,11 @@ import {
   type BalanceConfig,
 } from '../domain/run/BalanceConfig.ts';
 import {
+  QUEST_CATALOG,
+  type QuestDefinition,
+  type QuestId,
+} from '../domain/run/QuestCatalog.ts';
+import {
   COMBO_CODEX_CATALOG,
   RunState,
   STAGE_C_ROUTE_GRAPH,
@@ -127,6 +132,7 @@ export interface BattleHudSnapshot {
   readonly savedRunPreview: SavedRunPreview | null;
   readonly userSettings: UserSettings;
   readonly runStats: RunStats;
+  readonly activeQuest: QuestDefinition;
   readonly starterDraft: StarterDeckDraftState | null;
   readonly handSlots: readonly (CardInstance | null)[];
   readonly drawCount: number;
@@ -210,6 +216,7 @@ export class BattleController {
   private pendingSave: { data: RunSaveData; recoveredFromBackup: boolean } | null = null;
   private userSettings: UserSettings;
   private runStats: RunStats;
+  private selectedQuestId: QuestId = 'goblin_mine';
   private starterDraft: StarterDeckDraft | null = null;
   private isRunVictory = false;
   private hoverLogical: LogicalPos | null = null;
@@ -346,6 +353,7 @@ export class BattleController {
       savedRunPreview,
       userSettings: { ...this.userSettings },
       runStats: { ...this.runStats },
+      activeQuest: QUEST_CATALOG[this.overlay === 'draft' ? this.selectedQuestId : this.run.questId],
       starterDraft: this.starterDraft ? this.starterDraft.getState() : null,
       handSlots: this.battle.deck.handSlots,
       drawCount: this.battle.deck.drawPile.length,
@@ -911,6 +919,13 @@ export class BattleController {
     }
   }
 
+  selectQuest(questId: QuestId): void {
+    if (!QUEST_CATALOG[questId]) return;
+    this.selectedQuestId = questId;
+    this.sound.playSelect();
+    this.emitSnapshot();
+  }
+
   confirmStarterDraft(): void {
     if (!this.starterDraft || this.overlay !== 'draft') return;
     this.sound.playSelect();
@@ -1235,6 +1250,7 @@ export class BattleController {
       seed: this.runSeed,
       config: this.config,
       deckDefinitionIds,
+      questId: this.selectedQuestId,
     });
     this.isRunVictory = false;
     this.startBattleForCurrentNode();
@@ -1245,7 +1261,18 @@ export class BattleController {
     const node = this.run.getCurrentNode();
     const modifier = this.run.getModifierForNode(node.id);
     const asc = this.config.ascensionLevel ?? 0;
-    const waves = buildWavesForRoom(node.waveKey ?? 'room_1', this.run.seed, modifier, asc);
+    const quest = QUEST_CATALOG[this.run.questId];
+    let waveKey = node.waveKey ?? 'room_1';
+    let waveSeed = this.run.seed;
+    if (node.type === 'boss') {
+      waveKey = quest.bossWaveKey;
+      if (quest.bossSeedMod3 !== null) {
+        const rem = ((waveSeed % 3) + 3) % 3;
+        const delta = (quest.bossSeedMod3 - rem + 3) % 3;
+        waveSeed += delta;
+      }
+    }
+    const waves = buildWavesForRoom(waveKey, waveSeed, modifier, asc);
     this.clock = new BattleClock();
     this.battle = new BattleState({
       config: this.config,
@@ -1266,7 +1293,7 @@ export class BattleController {
     const modSuffix = modifier !== 'none' ? ` · ${modMeta.labelKo} (${modMeta.shortDescKo})` : '';
     this.statusMessage =
       node.type === 'boss'
-        ? `보스전! ${node.nameKo} 출현 (위치 이동 면역)`
+        ? `보스전! [${quest.targetBossNameKo}] 출현`
         : `${node.nameKo} 입장${modSuffix}`;
   }
 

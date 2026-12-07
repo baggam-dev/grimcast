@@ -1011,12 +1011,9 @@ body {
 }
 
 .route-map {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(96px, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 6px;
-  align-items: center;
-  overflow-x: auto;
-  padding-bottom: 4px;
 }
 
 .route-mod-pill {
@@ -2568,6 +2565,177 @@ body {
   display: inline-flex;
   align-items: center;
 }
+
+/* Phase 4: Adventurer's Guild Quest Board & NPC Dialogue Bars */
+.npc-dialogue-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  margin-bottom: 6px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgba(23, 32, 56, 0.94), rgba(15, 22, 40, 0.88));
+  border: 1px solid #3b5998;
+  font-size: 10.5px;
+  color: #e2e8f0;
+  line-height: 1.35;
+}
+
+.npc-dialogue-bar.merchant {
+  background: linear-gradient(90deg, rgba(36, 25, 16, 0.94), rgba(20, 16, 14, 0.88));
+  border-color: #b45309;
+}
+
+.npc-avatar {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1.5px solid #fbbf24;
+  background: #0f172a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.px-npc-portrait {
+  width: 26px;
+  height: 26px;
+  image-rendering: pixelated;
+}
+
+.quest-board-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.quest-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1.5px solid #334155;
+  color: #e2e8f0;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, transform 120ms ease, box-shadow 120ms ease;
+}
+
+.quest-chip:hover {
+  border-color: #94a3b8;
+}
+
+.quest-chip.selected {
+  border-color: #fbbf24;
+  background: linear-gradient(180deg, rgba(45, 34, 16, 0.96), rgba(22, 18, 14, 0.96));
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.35);
+}
+
+.quest-chip.rank-S {
+  border-color: #9f1239;
+}
+
+.quest-chip.rank-S.selected {
+  border-color: #f43f5e;
+  background: linear-gradient(180deg, rgba(68, 15, 32, 0.96), rgba(28, 10, 18, 0.98));
+  box-shadow: 0 0 14px rgba(244, 63, 94, 0.45);
+}
+
+.quest-rank-tag {
+  flex: 0 0 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: #1e293b;
+  border: 1px solid #64748b;
+  color: #fde047;
+  font-size: 11px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.quest-chip.rank-S .quest-rank-tag {
+  background: #881337;
+  border-color: #fb7185;
+  color: #fef08a;
+}
+
+.quest-chip-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.quest-chip-body strong {
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quest-chip-body small {
+  font-size: 8.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Phase 4: EverQuest-inspired Expedition Map Scouting */
+.route-quest-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 10px;
+  margin-bottom: 6px;
+  border-radius: 6px;
+  background: rgba(24, 19, 38, 0.92);
+  border: 1px solid #b45309;
+  font-size: 11px;
+  color: #fde68a;
+}
+
+.route-quest-banner .rq-target {
+  color: #fca5a5;
+  font-weight: 800;
+}
+
+.route-tiers-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(100px, 1fr));
+  gap: 6px;
+  align-items: center;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.route-scout-meta {
+  font-size: 8.5px;
+  color: #cbd5e1;
+  line-height: 1.25;
+}
+
+.route-danger {
+  font-style: normal;
+  color: #fbbf24;
+  font-weight: 800;
+}
+
+.route-loot {
+  font-size: 8px;
+  color: #86efac;
+  line-height: 1.2;
+}
+
 
 
 

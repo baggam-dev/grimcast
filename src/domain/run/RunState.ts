@@ -24,6 +24,7 @@ import {
   getEffectiveMaxHpForConfig,
   type BalanceConfig,
 } from './BalanceConfig.ts';
+import type { QuestId } from './QuestCatalog.ts';
 import {
   ROOM_MODIFIER_META,
   rollRoomModifier,
@@ -437,6 +438,7 @@ export class RunState {
   public readonly seed: number;
   public readonly config: BalanceConfig;
   public readonly rng: SeededRng;
+  public questId: QuestId;
 
   public hp: number;
   public readonly maxHp: number;
@@ -471,10 +473,12 @@ export class RunState {
     seed?: number;
     config?: BalanceConfig;
     deckDefinitionIds?: readonly string[];
+    questId?: QuestId;
   }) {
     this.seed = options?.seed ?? 2026;
     this.config = options?.config ?? DEFAULT_BALANCE_CONFIG;
     this.rng = new SeededRng(this.seed);
+    this.questId = options?.questId ?? 'goblin_mine';
     const effectiveMaxHp = getEffectiveMaxHpForConfig(this.config);
     this.hp = effectiveMaxHp;
     this.maxHp = effectiveMaxHp;

@@ -442,6 +442,33 @@ export const PIXEL_ICONS = {
     <rect x="2" y="12" width="2" height="2" fill="#f43f5e"/>
     <rect x="12" y="12" width="2" height="2" fill="#f43f5e"/>
   </svg>`,
+
+  npcLia: `<svg class="px-icon px-npc-portrait" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="0" y="0" width="16" height="16" fill="#172038"/>
+    <rect x="4" y="1" width="8" height="3" fill="#fbbf24"/>
+    <rect x="3" y="3" width="10" height="6" fill="#f59e0b"/>
+    <rect x="5" y="4" width="6" height="6" fill="#fde68a"/>
+    <rect x="6" y="6" width="1" height="2" fill="#1e3a8a"/>
+    <rect x="9" y="6" width="1" height="2" fill="#1e3a8a"/>
+    <rect x="7" y="8" width="2" height="1" fill="#f43f5e"/>
+    <rect x="3" y="10" width="10" height="6" fill="#1d4ed8"/>
+    <rect x="5" y="10" width="6" height="6" fill="#2563eb"/>
+    <rect x="7" y="11" width="2" height="3" fill="#fbbf24"/>
+    <rect x="4" y="2" width="8" height="1" fill="#38bdf8"/>
+  </svg>`,
+
+  npcMerchant: `<svg class="px-icon px-npc-portrait" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="0" y="0" width="16" height="16" fill="#1f1712"/>
+    <rect x="3" y="1" width="10" height="4" fill="#78350f"/>
+    <rect x="2" y="4" width="12" height="2" fill="#92400e"/>
+    <rect x="5" y="5" width="6" height="5" fill="#fcd34d"/>
+    <rect x="6" y="6" width="1" height="2" fill="#0f172a"/>
+    <rect x="9" y="6" width="1" height="2" fill="#0f172a"/>
+    <rect x="5" y="9" width="6" height="2" fill="#b45309"/>
+    <rect x="3" y="11" width="10" height="5" fill="#065f46"/>
+    <rect x="5" y="11" width="6" height="5" fill="#059669"/>
+    <rect x="7" y="12" width="2" height="2" fill="#fbbf24"/>
+  </svg>`,
 } as const;
 
 /**

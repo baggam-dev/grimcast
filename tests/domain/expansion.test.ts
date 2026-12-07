@@ -5,6 +5,12 @@ import {
   buildWavesForRoom,
   rollRoomModifier,
 } from '../../src/domain/enemies/EnemyStateMachine.ts';
+import {
+  QUEST_CATALOG,
+  QUEST_ORDER,
+  getGuildRank,
+  getNodeScoutInfo,
+} from '../../src/domain/run/QuestCatalog.ts';
 import { RunState, STAGE_C_ROUTE_GRAPH } from '../../src/domain/run/RunState.ts';
 import { StarterDeckDraft } from '../../src/domain/run/StarterDeckDraft.ts';
 
@@ -843,5 +849,27 @@ describe('Dungeon Expansion (7-tier map, Goblin, Heal card, Room Modifiers)', ()
 
     const demonWavesQuest = buildWavesForRoom('boss_demon_lord', 2026, 'none', 0);
     expect(demonWavesQuest[0].enemies[0].archetype).toBe('boss_demon_lord');
+  });
+
+  it('Phase 4 guild quests: provides 4 quests including Demon Lord final quest, Guild Ranks, and node scouting info', () => {
+    expect(QUEST_ORDER).toEqual([
+      'goblin_mine',
+      'undead_crypt',
+      'frozen_citadel',
+      'demon_lord_throne',
+    ]);
+    expect(QUEST_CATALOG.demon_lord_throne.rank).toBe('S');
+    expect(QUEST_CATALOG.demon_lord_throne.bossWaveKey).toBe('boss_demon_lord');
+
+    expect(getGuildRank(0)).toEqual({ rank: 'F', titleKo: '견습 마법사' });
+    expect(getGuildRank(1).rank).toBe('E');
+    expect(getGuildRank(10)).toEqual({ rank: 'S', titleKo: '마왕 토벌자' });
+
+    const run = new RunState({ seed: 2026, questId: 'demon_lord_throne' });
+    expect(run.questId).toBe('demon_lord_throne');
+    const bossNode = run.getNode('boss_room');
+    const scout = getNodeScoutInfo(bossNode, 'none', QUEST_CATALOG.demon_lord_throne);
+    expect(scout.dangerStars).toBe('★★★');
+    expect(scout.threatKo).toContain('심연의 마왕');
   });
 });
