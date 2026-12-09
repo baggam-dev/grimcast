@@ -260,4 +260,19 @@ describe('Stage D-M1: 4-Slot Equipment & StatCalculator', () => {
     for (let i = 0; i < 9; i++) battle.stepTick();
     expect(battle.vitals.shield).toBe(16);
   });
+
+  it('supports trade-off starter reserve equipment in Guild Hub and carries swapped loadout into RunState', () => {
+    const run = new RunState({
+      seed: 5009,
+      initialEquipped: { ...createStarterLoadout(), staff: 'spark_staff' },
+      initialInventoryEquipmentIds: ['apprentice_staff', 'guard_robe', 'quick_grimoire'],
+    });
+    expect(run.equipped.staff).toBe('spark_staff');
+    const st = run.getComputedStats();
+    expect(st.spellPower).toBe(2);
+    expect(st.maxShield).toBe(25);
+    expect(run.equipItem('guard_robe', true)).toBe(true);
+    expect(run.equipped.robe).toBe('guard_robe');
+    expect(run.getComputedStats().maxShield).toBe(33);
+  });
 });

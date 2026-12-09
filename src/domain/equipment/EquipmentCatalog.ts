@@ -79,6 +79,48 @@ export const EQUIPMENT_CATALOG: Readonly<Record<string, EquipmentDefinition>> = 
     shieldRestoreBonus: 0,
     shortDescKo: '기본 지급 마도서',
   }),
+  spark_staff: Object.freeze({
+    id: 'spark_staff',
+    nameKo: '불꽃 수습 지팡이',
+    slot: 'staff',
+    icon: '🔥',
+    price: 0,
+    isStarter: true,
+    spellPowerBonus: 2,
+    maxShieldBonus: -5,
+    manaRegenBonus: 0,
+    areaRadiusBonus: 0,
+    shieldRestoreBonus: 0,
+    shortDescKo: '출발 선택: 주문 위력 +2 / 최대 실드 -5',
+  }),
+  guard_robe: Object.freeze({
+    id: 'guard_robe',
+    nameKo: '견습 수호 로브',
+    slot: 'robe',
+    icon: '🛡',
+    price: 0,
+    isStarter: true,
+    spellPowerBonus: 0,
+    maxShieldBonus: 8,
+    manaRegenBonus: -0.08,
+    areaRadiusBonus: 0,
+    shieldRestoreBonus: 0,
+    shortDescKo: '출발 선택: 최대 실드 +8 / 마나 재생 -0.08/s',
+  }),
+  quick_grimoire: Object.freeze({
+    id: 'quick_grimoire',
+    nameKo: '속독의 마도서',
+    slot: 'grimoire',
+    icon: '📘',
+    price: 0,
+    isStarter: true,
+    spellPowerBonus: -1,
+    maxShieldBonus: 0,
+    manaRegenBonus: 0.15,
+    areaRadiusBonus: 0,
+    shieldRestoreBonus: 0,
+    shortDescKo: '출발 선택: 마나 재생 +0.15/s / 주문 위력 -1',
+  }),
 
   // ---- Staffs (Spell Power) ----
   ember_staff: Object.freeze({
@@ -266,6 +308,12 @@ export const SHOP_EQUIPMENT_POOL: readonly string[] = Object.freeze([
   'rift_grimoire',
   'zealot_staff',
   'backflow_ring',
+]);
+
+export const STARTER_RESERVE_EQUIPMENT_IDS: readonly string[] = Object.freeze([
+  'spark_staff',
+  'guard_robe',
+  'quick_grimoire',
 ]);
 
 export function createStarterLoadout(): Record<EquipmentSlot, string | null> {

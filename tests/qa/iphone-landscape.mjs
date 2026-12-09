@@ -124,6 +124,22 @@ async function main() {
       { timeout: 5000 },
     );
 
+    // Dedicated Guild Equipment screen with starter trade-off reserve gear
+    await page.click('[data-testid="guild-equip-btn"]');
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'equipment',
+      null,
+      { timeout: 5000 },
+    );
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: resolve(OUT_DIR, '00e-guild-equipment.png') });
+    await page.click('[data-testid="close-equip-btn"]');
+    await page.waitForFunction(
+      () => window.__GRIMCAST_DEBUG__.getSnapshot().overlay === 'guild_hub',
+      null,
+      { timeout: 5000 },
+    );
+
     // Dedicated Starter Deck Prep screen
     await page.click('[data-testid="guild-deck-btn"]');
     await page.waitForFunction(

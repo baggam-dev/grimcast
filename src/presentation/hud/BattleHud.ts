@@ -214,6 +214,9 @@ export class BattleHud {
   private vignetteTimeout: number | null = null;
   private roomTransitionTimeout: number | null = null;
   private staffRecoilTimeout: number | null = null;
+  private cutinTimeout: number | null = null;
+  private cinematicCutinEl!: HTMLElement;
+  private spellPreviewEl!: HTMLElement;
   private activeDragCleanup: (() => void) | null = null;
   private sceneAnimRafId: number | null = null;
   private activeSceneCanvasMode: 'none' | 'title' | 'prologue' | 'guild_hub' = 'none';
@@ -246,6 +249,7 @@ export class BattleHud {
       <div class="hit-vignette" data-el="vignette"></div>
       <div class="floating-text-layer" data-el="floating-layer" data-testid="floating-layer"></div>
       <div class="room-transition-banner" data-el="room-transition"></div>
+      <div class="cinematic-cutin" data-el="cinematic-cutin" aria-hidden="true"></div>
       <div class="enemy-status-layer" data-el="enemy-status-layer"></div>
       <div class="fp-staff-rig" data-el="fp-staff" data-testid="fp-staff">${renderFirstPersonStaffSvg()}</div>
       <div class="drag-card-ghost" data-el="drag-ghost" data-testid="drag-ghost"></div>
@@ -321,6 +325,7 @@ export class BattleHud {
         <div class="fusion-banner" data-el="fusion-banner" data-testid="fusion-banner">
           ★ 합성 준비: 인페르노 (비용 4) ★
         </div>
+        <div class="spell-preview-chip" data-el="spell-preview" data-testid="spell-preview"></div>
 
         <div class="mana-row" data-hud-interactive="true">
           <div class="mini-vitals" data-el="mini-vitals" data-testid="mini-vitals"></div>
@@ -1048,6 +1053,8 @@ export class BattleHud {
     this.floatingLayerEl = this.query('[data-el="floating-layer"]');
     this.enemyStatusLayerEl = this.query('[data-el="enemy-status-layer"]');
     this.roomTransitionEl = this.query('[data-el="room-transition"]');
+    this.cinematicCutinEl = this.query('[data-el="cinematic-cutin"]');
+    this.spellPreviewEl = this.query('[data-el="spell-preview"]');
     this.fpStaffEl = this.query('[data-el="fp-staff"]');
     this.dragGhostEl = this.query('[data-el="drag-ghost"]');
     this.hudBottomEl = this.query('[data-el="hud-bottom"]');
@@ -1537,6 +1544,25 @@ export class BattleHud {
   private onBattleEvent(evt: BattleEvent): void {
     if (evt.kind === 'cast_succeeded') {
       this.triggerStaffRecoil(evt.definition.theme);
+      if (evt.definition.id === 'apocalypse') {
+        this.triggerCinematicCutin(
+          '✦ 종말의 심판 · APOCALYPSE ✦',
+          '전장 전체 심판 · 모든 적 투사체 소멸',
+          'legendary',
+        );
+      } else if (evt.definition.id === 'meteor') {
+        this.triggerCinematicCutin(
+          '☄️ 메테오 낙하 · METEOR',
+          '1.2초 후 광역 대폭발 · 기름 지대 연쇄 점화',
+          'fire',
+        );
+      } else if (evt.definition.id === 'crescendo_wave') {
+        this.triggerCinematicCutin(
+          '🎵 공명 파동 · CRESCENDO',
+          '직선 관통 음파 · 2.2초 광역 기절',
+          'arcane',
+        );
+      }
     } else if (evt.kind === 'dot_tick') {
       const pt = this.projectLogical(evt.pos);
       const label = evt.source === 'poison' ? `☠ -${evt.damage}` : `✦ -${evt.damage}`;
@@ -1646,7 +1672,11 @@ export class BattleHud {
       const pt = this.projectLogical(evt.pos);
       this.spawnFloatingText('⚔ 돌진 강타!', pt.x, pt.y - 24, 'heavy');
     } else if (evt.kind === 'boss_phase_changed') {
-      this.triggerRoomTransition(`🔥 ${evt.bossNameKo} · 2페이즈 각성!`, true);
+      this.triggerCinematicCutin(
+        `🔥 ${evt.bossNameKo} · 2페이즈 각성!`,
+        '보스의 공격과 소환이 가속됩니다',
+        'boss',
+      );
     } else if (evt.kind === 'bomber_exploded') {
       const pt = this.projectLogical(evt.pos);
       const label =
@@ -1906,6 +1936,22 @@ export class BattleHud {
     this.fusionBannerEl.classList.toggle('visible', isFusion);
     if (isFusion && snap.selection.kind === 'selected') {
       this.fusionBannerEl.textContent = `★ 합성 준비: ${snap.selection.definition.nameKo} (비용 ${snap.selection.definition.manaCost}) ★`;
+    }
+
+    const showSpellPreview = snap.overlay === 'none' && snap.selection.kind === 'selected';
+    this.spellPreviewEl.classList.toggle('visible', showSpellPreview);
+    if (showSpellPreview && snap.selection.kind === 'selected') {
+      const def = snap.selection.definition;
+      const fusionDef =
+        !isFusion && def.fusionResultId ? snap.catalog[def.fusionResultId] ?? null : null;
+      const fusionHint = fusionDef
+        ? `<span class="sp-fusion">★ 2장 합성 → ${fusionDef.nameKo}(${fusionDef.manaCost}): ${fusionDef.shortDescKo}</span>`
+        : '';
+      this.spellPreviewEl.innerHTML = `
+        <strong class="sp-name">${def.nameKo} (${def.manaCost}마나)</strong>
+        <span class="sp-desc">${def.shortDescKo}</span>
+        ${fusionHint}
+      `;
     }
 
     const handCounts = new Map<string, number>();
@@ -3115,7 +3161,35 @@ export class BattleHud {
     }
   }
 
+  private triggerCinematicCutin(
+    title: string,
+    subtitle: string,
+    tone: 'legendary' | 'fire' | 'arcane' | 'boss',
+  ): void {
+    if (this.cutinTimeout !== null) {
+      window.clearTimeout(this.cutinTimeout);
+      this.cutinTimeout = null;
+    }
+    this.cinematicCutinEl.className = `cinematic-cutin tone-${tone}`;
+    this.cinematicCutinEl.innerHTML = `
+      <div class="cutin-band">
+        <strong class="cutin-title">${title}</strong>
+        <span class="cutin-sub">${subtitle}</span>
+      </div>
+    `;
+    void this.cinematicCutinEl.offsetWidth;
+    this.cinematicCutinEl.classList.add('active');
+    this.cutinTimeout = window.setTimeout(() => {
+      this.cinematicCutinEl.classList.remove('active');
+      this.cutinTimeout = null;
+    }, 1150);
+  }
+
   dispose(): void {
+    if (this.cutinTimeout !== null) {
+      window.clearTimeout(this.cutinTimeout);
+      this.cutinTimeout = null;
+    }
     this.stopPrologueTyping();
     this.syncPixelSceneAnimation('none');
     this.activeDragCleanup?.();

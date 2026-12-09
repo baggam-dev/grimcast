@@ -19,8 +19,11 @@ import {
   type RoomModifierId,
 } from '../domain/enemies/EnemyStateMachine.ts';
 import type { ArtifactId } from '../domain/equipment/ArtifactCatalog.ts';
-import type {
-  EquippedLoadout,
+import {
+  STARTER_RESERVE_EQUIPMENT_IDS,
+  createStarterLoadout,
+  type EquipmentSlot,
+  type EquippedLoadout,
 } from '../domain/equipment/EquipmentCatalog.ts';
 import type { ComputedPlayerStats } from '../domain/equipment/StatCalculator.ts';
 import {
@@ -263,6 +266,8 @@ export class BattleController {
   private runStats: RunStats;
   private selectedQuestId: QuestId = 'goblin_mine';
   private starterDraft: StarterDeckDraft | null = null;
+  private lobbyEquipped: Record<EquipmentSlot, string | null> = createStarterLoadout();
+  private lobbyInventoryIds: string[] = [...STARTER_RESERVE_EQUIPMENT_IDS];
   private isRunVictory = false;
   private lastRunOutcome: 'none' | 'victory' | 'defeated' = 'none';
   private hoverLogical: LogicalPos | null = null;
@@ -472,7 +477,10 @@ export class BattleController {
       inventoryEquipmentIds: [...this.run.inventoryEquipmentIds],
       ownedArtifactIds: [...this.run.ownedArtifactIds],
       computedStats,
-      canSwapEquipment: this.battle.roomStatus !== 'active',
+      canSwapEquipment:
+        this.battle.roomStatus !== 'active' ||
+        this.overlay === 'guild_hub' ||
+        this.returnOverlay === 'guild_hub',
       activeRewards: this.run.activeRewards,
       activeEvent: this.run.activeEvent,
       activeShopItems: this.run.activeShopItems,
@@ -987,6 +995,8 @@ export class BattleController {
       this.runSeed = ((Date.now() & 0xffff) ^ Math.floor(Math.random() * 0x7fffff)) + 1;
       this.starterDraft = new StarterDeckDraft(this.runSeed);
     }
+    this.run.equipped = { ...this.lobbyEquipped };
+    this.run.inventoryEquipmentIds = [...this.lobbyInventoryIds];
     this.selection = INITIAL_SELECTION_STATE;
     this.isDraggingCard = false;
     this.returnOverlay = 'none';
@@ -1258,7 +1268,8 @@ export class BattleController {
   }
 
   equipFromInventory(equipmentId: string): boolean {
-    const isSafe = this.battle.roomStatus !== 'active';
+    const inGuildHub = this.overlay === 'guild_hub' || this.returnOverlay === 'guild_hub';
+    const isSafe = inGuildHub || this.battle.roomStatus !== 'active';
     if (!this.run.equipItem(equipmentId, isSafe)) {
       this.statusMessage = isSafe
         ? '장착할 수 없는 장비입니다'
@@ -1267,6 +1278,13 @@ export class BattleController {
       return false;
     }
     this.sound.playSelect();
+    if (inGuildHub) {
+      this.lobbyEquipped = { ...this.run.equipped };
+      this.lobbyInventoryIds = [...this.run.inventoryEquipmentIds];
+      this.statusMessage = '출발 장비 교체 완료! 출정 시 즉시 적용됩니다';
+      this.emitSnapshot();
+      return true;
+    }
     const boundary: RunSaveBoundary =
       this.returnOverlay === 'shop' ? 'shop' : this.returnOverlay === 'reward' ? 'reward' : 'route';
     this.persistAtSafeBoundary(boundary);
@@ -1428,6 +1446,8 @@ export class BattleController {
       config: this.config,
       deckDefinitionIds,
       questId: this.selectedQuestId,
+      initialEquipped: this.lobbyEquipped,
+      initialInventoryEquipmentIds: this.lobbyInventoryIds,
     });
     this.isRunVictory = false;
     this.startBattleForCurrentNode();

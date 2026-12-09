@@ -13,6 +13,33 @@ const EQUIPMENT_ICONS: Readonly<Record<string, string>> = {
     <rect x="11" y="4" width="2" height="2" fill="#e0f2fe"/>
   </svg>`,
 
+  spark_staff: `<svg class="px-icon px-item-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="2" y="12" width="2" height="2" fill="#78350f"/>
+    <rect x="4" y="10" width="2" height="2" fill="#92400e"/>
+    <rect x="6" y="8" width="2" height="2" fill="#b45309"/>
+    <rect x="8" y="6" width="2" height="2" fill="#ea580c"/>
+    <rect x="10" y="2" width="4" height="5" fill="#f97316"/>
+    <rect x="11" y="3" width="2" height="3" fill="#fef08a"/>
+  </svg>`,
+
+  guard_robe: `<svg class="px-icon px-item-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="5" y="2" width="6" height="2" fill="#64748b"/>
+    <rect x="3" y="4" width="10" height="4" fill="#334155"/>
+    <rect x="4" y="8" width="8" height="6" fill="#1e293b"/>
+    <rect x="6" y="5" width="4" height="5" fill="#38bdf8"/>
+    <rect x="7" y="6" width="2" height="3" fill="#e0f2fe"/>
+    <rect x="4" y="8" width="8" height="1" fill="#eab308"/>
+  </svg>`,
+
+  quick_grimoire: `<svg class="px-icon px-item-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
+    <rect x="3" y="2" width="10" height="12" fill="#0369a1"/>
+    <rect x="4" y="3" width="8" height="10" fill="#0ea5e9"/>
+    <rect x="3" y="2" width="2" height="12" fill="#0c4a6e"/>
+    <rect x="6" y="5" width="4" height="1" fill="#fef08a"/>
+    <rect x="7" y="6" width="3" height="2" fill="#e0f2fe"/>
+    <rect x="6" y="8" width="4" height="2" fill="#fef08a"/>
+  </svg>`,
+
   ember_staff: `<svg class="px-icon px-item-icon" viewBox="0 0 16 16" shape-rendering="crispEdges">
     <rect x="2" y="12" width="2" height="2" fill="#5c280a"/>
     <rect x="4" y="10" width="2" height="2" fill="#7c2d12"/>

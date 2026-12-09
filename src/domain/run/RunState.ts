@@ -14,6 +14,7 @@ import {
   SHOP_EQUIPMENT_POOL,
   createStarterLoadout,
   type EquipmentSlot,
+  type EquippedLoadout,
 } from '../equipment/EquipmentCatalog.ts';
 import {
   calculatePlayerStats,
@@ -474,6 +475,8 @@ export class RunState {
     config?: BalanceConfig;
     deckDefinitionIds?: readonly string[];
     questId?: QuestId;
+    initialEquipped?: EquippedLoadout;
+    initialInventoryEquipmentIds?: readonly string[];
   }) {
     this.seed = options?.seed ?? 2026;
     this.config = options?.config ?? DEFAULT_BALANCE_CONFIG;
@@ -485,7 +488,12 @@ export class RunState {
     this.deckDefinitionIds = options?.deckDefinitionIds
       ? [...options.deckDefinitionIds]
       : [...getStarterDeckDefinitionIds(this.config.starterDeckPreset)];
-    this.equipped = createStarterLoadout();
+    this.equipped = options?.initialEquipped
+      ? { ...options.initialEquipped }
+      : createStarterLoadout();
+    this.inventoryEquipmentIds = options?.initialInventoryEquipmentIds
+      ? [...options.initialInventoryEquipmentIds]
+      : [];
   }
 
   getComputedStats(): ComputedPlayerStats {
