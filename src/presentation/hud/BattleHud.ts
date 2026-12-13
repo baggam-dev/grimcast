@@ -2476,7 +2476,7 @@ export class BattleHud {
     const npcBar = document.createElement('div');
     npcBar.className = 'npc-dialogue-bar merchant';
     npcBar.innerHTML = `
-      <span class="npc-avatar">${PIXEL_ICONS.npcMerchant}</span>
+      <img class="guild-lia-mini" src="./assets/art/barto_portrait.png" alt="상인 바르토" />
       <span class="npc-speech"><strong>떠돌이 상인 바르토:</strong> "어서 오게, 견습 마법사! 소굴 깊숙이 가기 전에 좋은 장비와 주문을 챙겨두라고."</span>
     `;
     this.shopBodyEl.appendChild(npcBar);

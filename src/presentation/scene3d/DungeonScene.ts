@@ -52,9 +52,9 @@ import {
 } from './PixelTextures.ts';
 
 interface SpriteTextureSet {
-  readonly map: THREE.CanvasTexture;
-  readonly normalMap: THREE.CanvasTexture;
-  readonly emissiveMap: THREE.CanvasTexture;
+  map: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
 }
 
 export type DungeonTheme =
@@ -72,6 +72,7 @@ interface EnemyVisual {
   readonly group: THREE.Group;
   readonly spriteMesh: THREE.Mesh;
   readonly spriteMat: THREE.MeshStandardMaterial;
+  readonly emissiveMat: THREE.MeshBasicMaterial;
   readonly haloMesh: THREE.Mesh;
   readonly bossAuraMesh?: THREE.Mesh;
   readonly hpFillMesh: THREE.Mesh;
@@ -262,6 +263,13 @@ export class DungeonScene {
     this.necromancerTex = buildSpriteSet(createNecromancerSpriteTexture());
     this.bossFrostTex = buildSpriteSet(createFrostQueenBossSpriteTexture());
     this.bossDemonLordTex = buildSpriteSet(createDemonLordBossSpriteTexture());
+
+    // Upgrade the 4 boss archetypes to dedicated 96x96 32-bit pixel-art sprites
+    // with PixelCore-style derived normalMap (NoColorSpace) and emissiveMap (SRGB).
+    this.loadBossSpritePng('./assets/art/boss_lich.png', this.bossTex, 'boss');
+    this.loadBossSpritePng('./assets/art/boss_golem.png', this.bossGolemTex, 'boss_golem');
+    this.loadBossSpritePng('./assets/art/boss_frost.png', this.bossFrostTex, 'boss_frost');
+    this.loadBossSpritePng('./assets/art/boss_demon_lord.png', this.bossDemonLordTex, 'boss_demon_lord');
 
     this.buildLighting();
     this.buildDungeonArchitecture();
@@ -1101,6 +1109,7 @@ export class DungeonScene {
       group,
       spriteMesh,
       spriteMat: spriteMesh.material as THREE.MeshStandardMaterial,
+      emissiveMat: emissiveMesh.material as THREE.MeshBasicMaterial,
       haloMesh,
       bossAuraMesh,
       hpFillMesh,
@@ -1109,6 +1118,53 @@ export class DungeonScene {
       telegraphFillMat,
       telegraphIconMesh,
     };
+  }
+
+  private loadBossSpritePng(
+    url: string,
+    targetSet: SpriteTextureSet,
+    archetype: EnemyArchetype,
+  ): void {
+    if (typeof Image === 'undefined' || typeof document === 'undefined') return;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth || 96;
+      c.height = img.naturalHeight || 96;
+      const ctx = c.getContext('2d');
+      if (!ctx) return;
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+
+      const map = new THREE.CanvasTexture(c);
+      map.magFilter = THREE.NearestFilter;
+      map.minFilter = THREE.NearestFilter;
+      map.generateMipmaps = false;
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.needsUpdate = true;
+
+      const normalMap = createSpriteNormalFromAlbedo(map, 1.85);
+      const emissiveMap = createEmissiveFromAlbedo(map);
+
+      targetSet.map.dispose();
+      targetSet.normalMap.dispose();
+      targetSet.emissiveMap.dispose();
+      targetSet.map = map;
+      targetSet.normalMap = normalMap;
+      targetSet.emissiveMap = emissiveMap;
+
+      for (const vis of this.enemyVisuals.values()) {
+        if (vis.archetype !== archetype) continue;
+        vis.spriteMat.map = map;
+        vis.spriteMat.normalMap = normalMap;
+        vis.spriteMat.needsUpdate = true;
+        vis.emissiveMat.map = emissiveMap;
+        vis.emissiveMat.needsUpdate = true;
+      }
+    };
+    img.src = url;
   }
 
   syncGroundPreview(
