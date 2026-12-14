@@ -872,4 +872,27 @@ describe('Dungeon Expansion (7-tier map, Goblin, Heal card, Room Modifiers)', ()
     expect(scout.dangerStars).toBe('★★★');
     expect(scout.threatKo).toContain('심연의 마왕');
   });
+
+  it('triggers quest-signature mystery events on the first event node for each quest', () => {
+    const cases: Array<{ questId: 'goblin_mine' | 'undead_crypt' | 'frozen_citadel' | 'demon_lord_throne'; expectedEvt: string; choiceId: string }> = [
+      { questId: 'goblin_mine', expectedEvt: 'goblin_smelter', choiceId: 'loot_ore' },
+      { questId: 'undead_crypt', expectedEvt: 'crypt_reliquary', choiceId: 'learn_curse' },
+      { questId: 'frozen_citadel', expectedEvt: 'frost_obelisk', choiceId: 'channel_frost' },
+      { questId: 'demon_lord_throne', expectedEvt: 'demon_pact_throne', choiceId: 'seize_apocalypse' },
+    ];
+    for (const c of cases) {
+      const run = new RunState({ seed: 7777, questId: c.questId });
+      run.completeCurrentCombatRoom(95);
+      run.skipReward();
+      const node = run.moveToNode('event_2c');
+      expect(node?.type).toBe('event');
+      expect(run.activeEvent?.id).toBe(c.expectedEvt);
+      const res = run.resolveEventChoice(c.choiceId);
+      expect(res.ok).toBe(true);
+      expect(run.activeEvent).toBeNull();
+      if (c.questId === 'demon_lord_throne') {
+        expect(run.deckDefinitionIds).toContain('apocalypse');
+      }
+    }
+  });
 });

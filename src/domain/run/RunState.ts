@@ -125,11 +125,110 @@ export interface MysteryEvent {
     | 'arcane_mirror'
     | 'ancient_forge'
     | 'wandering_gambler'
-    | 'ancient_vault';
+    | 'ancient_vault'
+    | 'goblin_smelter'
+    | 'crypt_reliquary'
+    | 'frost_obelisk'
+    | 'demon_pact_throne';
   readonly titleKo: string;
   readonly loreKo: string;
   readonly choices: readonly MysteryEventChoice[];
 }
+
+export const QUEST_SIGNATURE_EVENTS: Readonly<Record<QuestId, MysteryEvent>> = Object.freeze({
+  goblin_mine: Object.freeze({
+    id: 'goblin_smelter',
+    titleKo: '🌋 고블린 용광로 잔해 (의뢰 고유 사건)',
+    loreKo: '붉은 광산 소굴 깊숙한 곳에서 고블린들이 버리고 간 마력 용광로를 발견했습니다. 아직 뜨거운 불씨가 남아 있습니다.',
+    choices: [
+      {
+        id: 'loot_ore',
+        labelKo: '정제된 마광석 회수',
+        descKo: '무료 · +45G 획득',
+      },
+      {
+        id: 'temper_spell',
+        labelKo: '용광로 불꽃으로 주문 각인',
+        descKo: '30G · 화염 주문([메테오] 또는 [화염구]) 1장 습득',
+        goldCost: 30,
+      },
+      {
+        id: 'rest_hearth',
+        labelKo: '온기 앞에서 숨 고르기',
+        descKo: '무료 · HP +22 회복',
+      },
+    ],
+  }),
+  undead_crypt: Object.freeze({
+    id: 'crypt_reliquary',
+    titleKo: '🕯️ 지하묘지 성유물함 (의뢰 고유 사건)',
+    loreKo: '심연의 지하묘지 한가운데, 고대 성기사가 봉인해 둔 성유물함이 푸른 빛을 내며 놓여 있습니다.',
+    choices: [
+      {
+        id: 'claim_relic',
+        labelKo: '피의 봉인을 풀어 유물 회수',
+        descKo: 'HP -14 → 미보유 유물 1종 획득 (전체 보유 시 +70G)',
+        hpCost: 14,
+      },
+      {
+        id: 'learn_curse',
+        labelKo: '묘지 비석의 금서 해독',
+        descKo: '무료 · [부식의 저주] 1장 습득 + 20G',
+      },
+      {
+        id: 'sanctify',
+        labelKo: '성수의 가호 받기',
+        descKo: '무료 · HP +25 회복',
+      },
+    ],
+  }),
+  frozen_citadel: Object.freeze({
+    id: 'frost_obelisk',
+    titleKo: '❄️ 서리 오벨리스크 (의뢰 고유 사건)',
+    loreKo: '서리 성채의 얼음 회랑 중앙에 순수한 마력이 결정화된 오벨리스크가 우뚝 서 있습니다.',
+    choices: [
+      {
+        id: 'channel_frost',
+        labelKo: '마력 결정 흡수',
+        descKo: '무료 · [마나 쇄도] 1장 습득 (빙결의 여왕 대비)',
+      },
+      {
+        id: 'shatter_crystal',
+        labelKo: '결정을 깨뜨려 장비 회수',
+        descKo: '25G → 미보유 장비 1종 획득',
+        goldCost: 25,
+      },
+      {
+        id: 'warm_focus',
+        labelKo: '마력 정화로 체력 회복',
+        descKo: '무료 · HP +20 회복 & +20G',
+      },
+    ],
+  }),
+  demon_lord_throne: Object.freeze({
+    id: 'demon_pact_throne',
+    titleKo: '👑 마왕성의 균열 제단 (최종 의뢰 사건)',
+    loreKo: '마왕성 옥좌 직전, 금지된 종말의 마력이 소용돌이치는 균열 제단이 당신의 결단을 기다립니다.',
+    choices: [
+      {
+        id: 'seize_apocalypse',
+        labelKo: '금지된 종말의 서약 수락',
+        descKo: 'HP -20 → 전설 주문 [종말의 심판] 즉시 습득!',
+        hpCost: 20,
+      },
+      {
+        id: 'plunder_treasury',
+        labelKo: '마왕성 보물고 약탈',
+        descKo: '무료 · +85G 획득',
+      },
+      {
+        id: 'steal_blessing',
+        labelKo: '포로가 된 성녀의 축복 받기',
+        descKo: '무료 · HP +30 회복',
+      },
+    ],
+  }),
+});
 
 export const MYSTERY_EVENT_CATALOG: readonly MysteryEvent[] = Object.freeze([
   {
@@ -464,6 +563,7 @@ export class RunState {
 
   public activeRewards: RewardOption[] = [];
   public activeEvent: MysteryEvent | null = null;
+  private questEventTriggered = false;
   public activeShopItems: ShopItem[] = [];
   public activeShopEquipment: ShopEquipmentItem[] = [];
   public activeShopArtifact: ShopArtifactItem | null = null;
@@ -634,8 +734,13 @@ export class RunState {
         this.clearedNodeIds.push(target.id);
       }
     } else if (target.type === 'event') {
-      const idx = Math.floor(this.rng.next() * MYSTERY_EVENT_CATALOG.length);
-      this.activeEvent = MYSTERY_EVENT_CATALOG[idx] ?? MYSTERY_EVENT_CATALOG[0];
+      if (!this.questEventTriggered) {
+        this.questEventTriggered = true;
+        this.activeEvent = QUEST_SIGNATURE_EVENTS[this.questId];
+      } else {
+        const idx = Math.floor(this.rng.next() * MYSTERY_EVENT_CATALOG.length);
+        this.activeEvent = MYSTERY_EVENT_CATALOG[idx] ?? MYSTERY_EVENT_CATALOG[0];
+      }
       if (!this.clearedNodeIds.includes(target.id)) {
         this.clearedNodeIds.push(target.id);
       }
@@ -793,6 +898,73 @@ export class RunState {
           scrollCard === 'chain_lightning'
             ? '📜 고대 두루마리에서 [연쇄 번개]를 습득했습니다!'
             : '📜 고대 두루마리에서 [마력 흡수]를 습득했습니다!';
+      }
+    } else if (evt.id === 'goblin_smelter') {
+      if (choiceId === 'loot_ore') {
+        this.gold += 45;
+        messageKo = '🌋 정제된 마광석 회수! +45G 획득';
+      } else if (choiceId === 'temper_spell') {
+        const card = this.rng.next() < 0.55 ? 'meteor' : 'fireball';
+        this.deckDefinitionIds.push(card);
+        messageKo =
+          card === 'meteor'
+            ? '🔥 용광로 화염 각인 성공! [메테오] 1장 획득!'
+            : '🔥 용광로 화염 각인 성공! [화염구] 1장 획득!';
+      } else {
+        const before = this.hp;
+        this.hp = Math.min(this.maxHp, this.hp + 22);
+        messageKo = `🔥 용광로 온기에서 회복! HP +${this.hp - before}`;
+      }
+    } else if (evt.id === 'crypt_reliquary') {
+      if (choiceId === 'claim_relic') {
+        const unowned = SHOP_ARTIFACT_POOL.filter((id) => !this.ownedArtifactIds.includes(id));
+        if (unowned.length > 0) {
+          this.rng.shuffle(unowned);
+          const artId = unowned[0];
+          this.ownedArtifactIds.push(artId);
+          messageKo = `🕯️ 성유물함 개봉! 유물 [${ARTIFACT_CATALOG[artId].nameKo}] 획득!`;
+        } else {
+          this.gold += 70;
+          messageKo = '🕯️ 성유물함에서 금화 +70G를 회수했습니다';
+        }
+      } else if (choiceId === 'learn_curse') {
+        this.deckDefinitionIds.push('curse_burn');
+        this.gold += 20;
+        messageKo = '🕯️ 금서 해독 완료! [부식의 저주] 습득 + 20G';
+      } else {
+        const before = this.hp;
+        this.hp = Math.min(this.maxHp, this.hp + 25);
+        messageKo = `✨ 성수의 가호! HP +${this.hp - before} 회복`;
+      }
+    } else if (evt.id === 'frost_obelisk') {
+      if (choiceId === 'channel_frost') {
+        this.deckDefinitionIds.push('mana_surge');
+        messageKo = '❄️ 오벨리스크 마력 동조! [마나 쇄도] 1장 습득!';
+      } else if (choiceId === 'shatter_crystal') {
+        const eqName = grantRandomEquipment();
+        if (eqName) {
+          messageKo = `❄️ 얼음 결정에서 장비 [${eqName}] 회수!`;
+        } else {
+          this.gold += 55;
+          messageKo = '❄️ 결정 파편을 팔아 +55G 획득!';
+        }
+      } else {
+        const before = this.hp;
+        this.hp = Math.min(this.maxHp, this.hp + 20);
+        this.gold += 20;
+        messageKo = `❄️ 마력 정화 완료! HP +${this.hp - before} & +20G`;
+      }
+    } else if (evt.id === 'demon_pact_throne') {
+      if (choiceId === 'seize_apocalypse') {
+        this.deckDefinitionIds.push('apocalypse');
+        messageKo = '👑 금지된 서약 성립! 전설 주문 [종말의 심판] 덱에 추가!';
+      } else if (choiceId === 'plunder_treasury') {
+        this.gold += 85;
+        messageKo = '👑 마왕성 보물고 약탈 성공! +85G 획득';
+      } else {
+        const before = this.hp;
+        this.hp = Math.min(this.maxHp, this.hp + 30);
+        messageKo = `✨ 성녀의 축복! HP +${this.hp - before} 회복`;
       }
     }
 

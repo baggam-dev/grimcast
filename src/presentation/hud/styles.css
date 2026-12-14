@@ -4063,6 +4063,158 @@ body {
   }
 }
 
+/* =====================================================================
+   Improvement #4 & #5: Guild Rank-Up Cutscene + Portrait Rotate Guard
+   ===================================================================== */
+.rankup-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 57;
+  display: none;
+  overflow: hidden;
+  background: #0a0712;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.rankup-overlay.visible {
+  display: block;
+}
+
+.rankup-emblem-stage {
+  position: absolute;
+  left: max(22px, calc(env(safe-area-inset-left) + 20px));
+  top: 50%;
+  transform: translateY(-64%);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 24px;
+  border-radius: 12px;
+  border: 2px solid #facc15;
+  outline: 2px solid #070912;
+  background:
+    radial-gradient(ellipse at center, rgba(234, 179, 8, 0.28) 0%, transparent 70%),
+    linear-gradient(180deg, rgba(28, 18, 42, 0.94) 0%, rgba(12, 10, 24, 0.97) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.4),
+    0 0 28px rgba(250, 204, 21, 0.32),
+    0 12px 28px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+}
+
+.rankup-kicker {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #fde68a;
+}
+
+.rankup-from-to {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rankup-old {
+  font-size: 26px;
+  font-weight: 900;
+  color: #94a3b8;
+}
+
+.rankup-arrow {
+  font-size: 16px;
+  color: #fbbf24;
+}
+
+.rankup-new {
+  font-size: 38px;
+  font-weight: 900;
+  color: #fef08a;
+  text-shadow: 0 0 16px rgba(250, 204, 21, 0.8), 0 3px 6px rgba(0, 0, 0, 0.95);
+}
+
+.rankup-title {
+  font-size: 13px;
+  font-weight: 900;
+  color: #fffbeb;
+}
+
+/* Mobile Portrait Orientation Guard (#5) */
+.portrait-rotate-guard {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at center, rgba(20, 16, 38, 0.97) 0%, rgba(7, 8, 18, 0.99) 100%);
+  pointer-events: auto;
+}
+
+.portrait-guard-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  max-width: 300px;
+  padding: 24px 20px;
+  border-radius: 12px;
+  border: 2px solid #d4a94f;
+  outline: 2px solid #070912;
+  background: linear-gradient(180deg, rgba(24, 28, 52, 0.95), rgba(10, 13, 25, 0.98));
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.85);
+}
+
+.portrait-phone-icon {
+  font-size: 36px;
+  animation: portraitRotateHint 2.2s ease-in-out infinite;
+}
+
+.portrait-guard-card strong {
+  font-size: 15px;
+  font-weight: 900;
+  color: #fef08a;
+}
+
+.portrait-guard-card p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+@keyframes portraitRotateHint {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-90deg);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 680px) {
+  .portrait-rotate-guard {
+    display: flex;
+  }
+}
+
+/* Mobile thumb touch-target polish */
+@media (pointer: coarse) {
+  .parry-badge {
+    min-height: 28px;
+    padding: 4px 11px;
+  }
+  .cancel-btn,
+  .discard-btn {
+    min-height: 30px;
+  }
+}
+
 
 
 

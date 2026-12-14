@@ -158,6 +158,9 @@ export class BattleHud {
   private prologueTextEl!: HTMLElement;
   private prologueStepEl!: HTMLElement;
   private prologueNextLabelEl!: HTMLElement;
+  private rankupOverlayEl!: HTMLElement;
+  private rankupBadgeEl!: HTMLElement;
+  private rankupQuoteEl!: HTMLElement;
   private guildHubOverlayEl!: HTMLElement;
   private guildHubSceneCanvasEl!: HTMLCanvasElement;
   private guildHubRankEl!: HTMLElement;
@@ -534,6 +537,45 @@ export class BattleHud {
           <div class="prologue-footer-row">
             <span class="prologue-tap-hint">화면을 탭하여 계속</span>
             <span class="prologue-next-chip" data-el="prologue-next-label">다음 ▶</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile Portrait Orientation Guard (#5) -->
+      <div class="portrait-rotate-guard" data-hud-interactive="true" aria-live="polite">
+        <div class="portrait-guard-card">
+          <div class="portrait-phone-icon">📱↻</div>
+          <strong>가로 화면으로 회전해 주세요</strong>
+          <p>GRIMCAST는 가로(Landscape) 1인칭 전투에 최적화되어 있습니다.</p>
+        </div>
+      </div>
+
+      <!-- Guild Rank Promotion Celebration Cutscene (#4) -->
+      <div class="rankup-overlay" data-el="rankup-overlay" data-testid="rankup-overlay" data-hud-interactive="true">
+        <img class="pixel-scene-bg" src="./assets/art/guild_bg.png" alt="" aria-hidden="true" />
+        <div class="prologue-vignette-scrim" aria-hidden="true"></div>
+        <div class="prologue-location-pill">🏅 모험가 길드 랭크 승급식</div>
+        <div class="rankup-emblem-stage" data-el="rankup-badge"></div>
+        <div class="prologue-lia-stage" aria-hidden="true">
+          <img class="lia-portrait-img" src="./assets/art/lia_portrait.png" alt="접수원 리아" />
+        </div>
+        <div
+          class="prologue-dialogue-box"
+          data-el="rankup-confirm-btn"
+          data-testid="rankup-confirm-btn"
+          data-hud-interactive="true"
+          role="button"
+          tabindex="0"
+        >
+          <div class="prologue-nameplate-row">
+            <span class="prologue-nameplate">접수원 리아</span>
+            <span class="prologue-role-tag">길드 승급 축하</span>
+            <span class="prologue-step-pill">RANK UP!</span>
+          </div>
+          <p class="prologue-text" data-el="rankup-quote"></p>
+          <div class="prologue-footer-row">
+            <span class="prologue-tap-hint">축하 인사를 확인했습니다</span>
+            <span class="prologue-next-chip">길드 홀로 이동 ▶</span>
           </div>
         </div>
       </div>
@@ -1104,6 +1146,9 @@ export class BattleHud {
     this.prologueTextEl = this.query('[data-el="prologue-text"]');
     this.prologueStepEl = this.query('[data-el="prologue-step"]');
     this.prologueNextLabelEl = this.query('[data-el="prologue-next-label"]');
+    this.rankupOverlayEl = this.query('[data-el="rankup-overlay"]');
+    this.rankupBadgeEl = this.query('[data-el="rankup-badge"]');
+    this.rankupQuoteEl = this.query('[data-el="rankup-quote"]');
     this.guildHubOverlayEl = this.query('[data-el="guild-hub-overlay"]');
     this.guildHubSceneCanvasEl = this.query('[data-el="guild-hub-scene-canvas"]') as HTMLCanvasElement;
     this.guildHubRankEl = this.query('[data-el="guild-hub-rank"]');
@@ -1287,6 +1332,16 @@ export class BattleHud {
     this.query('[data-el="result-guild-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       this.controller.openGuildHub();
+    });
+    this.query('[data-el="rankup-confirm-btn"]').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.controller.dismissRankUp();
+    });
+    this.rankupOverlayEl.addEventListener('pointerdown', (e) => {
+      if (e.target === this.rankupOverlayEl) {
+        e.stopPropagation();
+        this.controller.dismissRankUp();
+      }
     });
     this.query('[data-el="title-prologue-btn"]').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -1998,6 +2053,7 @@ export class BattleHud {
       'is-title-mode',
       snap.overlay === 'title' ||
         snap.overlay === 'prologue' ||
+        snap.overlay === 'rank_up' ||
         snap.overlay === 'guild_hub' ||
         snap.overlay === 'quest_board' ||
         snap.overlay === 'draft',
@@ -2020,6 +2076,7 @@ export class BattleHud {
     if (
       snap.overlay === 'title' ||
       snap.overlay === 'prologue' ||
+      snap.overlay === 'rank_up' ||
       snap.overlay === 'guild_hub'
     ) {
       this.lastTransitionNodeId = '';
@@ -2036,7 +2093,21 @@ export class BattleHud {
     // Overlays visibility
     this.titleOverlayEl.classList.toggle('visible', snap.overlay === 'title');
     this.prologueOverlayEl.classList.toggle('visible', snap.overlay === 'prologue');
+    this.rankupOverlayEl.classList.toggle('visible', snap.overlay === 'rank_up');
     this.guildHubOverlayEl.classList.toggle('visible', snap.overlay === 'guild_hub');
+    if (snap.overlay === 'rank_up' && snap.rankUpInfo) {
+      const ru = snap.rankUpInfo;
+      this.rankupBadgeEl.innerHTML = `
+        <span class="rankup-kicker">GUILD RANK PROMOTION</span>
+        <div class="rankup-from-to">
+          <span class="rankup-old">${ru.fromRank}</span>
+          <span class="rankup-arrow">▶</span>
+          <span class="rankup-new">${ru.toRank}</span>
+        </div>
+        <strong class="rankup-title">${ru.toRank}랭크 · ${ru.titleKo}</strong>
+      `;
+      this.rankupQuoteEl.textContent = ru.quoteKo;
+    }
     this.questBoardOverlayEl.classList.toggle('visible', snap.overlay === 'quest_board');
     this.draftOverlayEl.classList.toggle('visible', snap.overlay === 'draft');
     this.deckOverlayEl.classList.toggle('visible', snap.overlay === 'deck');

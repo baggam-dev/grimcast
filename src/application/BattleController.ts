@@ -33,6 +33,8 @@ import {
 } from '../domain/run/BalanceConfig.ts';
 import {
   QUEST_CATALOG,
+  getGuildRank,
+  type GuildRankInfo,
   type QuestDefinition,
   type QuestId,
 } from '../domain/run/QuestCatalog.ts';
@@ -86,6 +88,7 @@ export type OverlayMode =
   | 'none'
   | 'title'
   | 'prologue'
+  | 'rank_up'
   | 'guild_hub'
   | 'quest_board'
   | 'draft'
@@ -103,6 +106,13 @@ export type OverlayMode =
   | 'result';
 
 export type DeckViewTab = 'draw' | 'discard' | 'all';
+
+export interface GuildRankUpInfo {
+  readonly fromRank: GuildRankInfo['rank'];
+  readonly toRank: GuildRankInfo['rank'];
+  readonly titleKo: string;
+  readonly quoteKo: string;
+}
 
 export interface PrologueLineSnapshot {
   readonly speakerKo: string;
@@ -175,6 +185,7 @@ export interface BattleHudSnapshot {
   readonly overlay: OverlayMode;
   readonly lastRunOutcome: 'none' | 'victory' | 'defeated';
   readonly prologueLine: PrologueLineSnapshot | null;
+  readonly rankUpInfo: GuildRankUpInfo | null;
   readonly savedRunPreview: SavedRunPreview | null;
   readonly userSettings: UserSettings;
   readonly runStats: RunStats;
@@ -270,6 +281,7 @@ export class BattleController {
   private lobbyInventoryIds: string[] = [...STARTER_RESERVE_EQUIPMENT_IDS];
   private isRunVictory = false;
   private lastRunOutcome: 'none' | 'victory' | 'defeated' = 'none';
+  private pendingRankUp: GuildRankUpInfo | null = null;
   private hoverLogical: LogicalPos | null = null;
   private hoverEnemyId: number | null = null;
   private statusMessage = 'GRIMCAST — 던전에 입장하거나 저장된 런을 이어서 시작하세요';
@@ -414,6 +426,7 @@ export class BattleController {
       overlay: this.overlay,
       lastRunOutcome: this.lastRunOutcome,
       prologueLine: currentPrologue,
+      rankUpInfo: this.overlay === 'rank_up' ? this.pendingRankUp : null,
       savedRunPreview,
       userSettings: { ...this.userSettings },
       runStats: { ...this.runStats },
@@ -1000,6 +1013,22 @@ export class BattleController {
     this.selection = INITIAL_SELECTION_STATE;
     this.isDraggingCard = false;
     this.returnOverlay = 'none';
+    if (this.pendingRankUp) {
+      this.sound.playVictory();
+      this.overlay = 'rank_up';
+      this.statusMessage = `🏅 길드 ${this.pendingRankUp.toRank}랭크 승급 축하!`;
+      this.emitSnapshot();
+      return;
+    }
+    this.overlay = 'guild_hub';
+    this.statusMessage = '🏰 왕도 모험가 길드 — 의뢰·덱·장비를 정비하고 출정하세요';
+    this.emitSnapshot();
+  }
+
+  dismissRankUp(): void {
+    this.sound.unlock();
+    this.sound.playSelect();
+    this.pendingRankUp = null;
     this.overlay = 'guild_hub';
     this.statusMessage = '🏰 왕도 모험가 길드 — 의뢰·덱·장비를 정비하고 출정하세요';
     this.emitSnapshot();
@@ -1589,12 +1618,22 @@ export class BattleController {
           this.overlay = 'result';
           this.saveService.clear();
           const bossTitle = bossEnemy?.nameKo ?? '심연의 군주';
+          const prevRank = getGuildRank(this.runStats.victories);
           this.runStats = this.runStatsService.recordRunEnd({
             victory: true,
             roomsCleared: this.run.totals.roomsCleared,
             totalDamageDealt: this.run.totals.totalDamageDealt,
             bossNameKo: bossTitle,
           });
+          const nextRank = getGuildRank(this.runStats.victories);
+          if (nextRank.rank !== prevRank.rank) {
+            this.pendingRankUp = {
+              fromRank: prevRank.rank,
+              toRank: nextRank.rank,
+              titleKo: nextRank.titleKo,
+              quoteKo: `축하드려요! [${bossTitle}] 토벌 공적을 인정받아 모험가 길드 ${nextRank.rank}랭크 [${nextRank.titleKo}]로 정식 승급하셨어요! 앞으로도 멋진 활약 기대할게요!`,
+            };
+          }
           this.statusMessage = `✦ ${bossTitle} 격파 — 런 클리어! ✦`;
         } else {
           this.overlay = 'reward';
@@ -1631,6 +1670,7 @@ export class BattleController {
     const desiredTrack =
       snap.overlay === 'title' ||
       snap.overlay === 'prologue' ||
+      snap.overlay === 'rank_up' ||
       snap.overlay === 'guild_hub' ||
       snap.overlay === 'quest_board' ||
       snap.overlay === 'draft'
